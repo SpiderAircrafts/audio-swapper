@@ -1,0 +1,10 @@
+#!/bin/sh
+# コミット前に整形と lint を検査する。
+# 有効化: git config core.hooksPath scripts/hooks
+set -eu
+
+echo "pre-commit: cargo fmt --check"
+cargo fmt --all --check
+
+echo "pre-commit: cargo clippy"
+cargo clippy --workspace --all-targets --quiet -- -D warnings
