@@ -80,7 +80,8 @@ impl Runner {
 
     /// 映像と音声を結合する。進捗はブロックごとに `on_progress` へ通知する。
     ///
-    /// 出力先が既に存在する場合は上書きせずエラーにする。
+    /// 出力先が既に存在する場合は上書きする。同名ファイルを避けるかどうかは、
+    /// 出力パスを決める呼び出し側（CLI / GUI）が判断する。
     pub async fn mux(
         &self,
         paths: &MuxPaths,
@@ -92,8 +93,7 @@ impl Runner {
         let mut args: Vec<OsString> = [
             "-hide_banner", "-nostdin", "-nostats", "-v", "error",
             "-progress", "pipe:1",
-            // 利用者のファイルを誤って上書きしない
-            "-n",
+            "-y",
         ]
         .into_iter()
         .map(OsString::from)

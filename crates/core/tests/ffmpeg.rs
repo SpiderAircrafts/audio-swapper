@@ -175,3 +175,27 @@ async fn 実際のffprobeで音声の形式と尺を解析できる() {
     assert_eq!(source.sample_rate, Some(48000));
     assert_eq!(source.duration_secs, 3.0);
 }
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 出力先に既存ファイルがあれば上書きする() {
+    // 同名ファイルの回避は出力パスを決める呼び出し側（GUI 等）の責務とし、core は上書きする
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    let audio = hot_float_audio(&tools, dir.path());
+    let runner = Runner::new(tools.clone());
+    let source = runner.probe_video(&video).await.unwrap();
+    let plan = plan_output(&source, &MuxOptions::default());
+    let output = dir.path().join(format!("out.{}", plan.extension()));
+    std::fs::write(&output, b"existing").unwrap();
+    let paths = MuxPaths {
+        video,
+        audio,
+        output,
+    };
+
+    runner.mux(&paths, &plan, |_| {}).await.unwrap();
+
+    assert_eq!(stream_end_secs(&tools, &paths.output, "v"), 2.0);
+}
