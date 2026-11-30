@@ -116,7 +116,9 @@ impl Format {
     }
 
     fn is_hls(&self) -> bool {
-        self.protocol.as_deref().is_some_and(|p| p.starts_with("m3u8"))
+        self.protocol
+            .as_deref()
+            .is_some_and(|p| p.starts_with("m3u8"))
     }
 
     fn is_video_only(&self) -> bool {
@@ -325,10 +327,7 @@ mod tests {
 
     #[test]
     fn 同じ解像度ならav1をvp9より優先する() {
-        let formats = vec![
-            with_codec("699", "av01.0.09M.08"),
-            with_codec("303", "vp9"),
-        ];
+        let formats = vec![with_codec("699", "av01.0.09M.08"), with_codec("303", "vp9")];
 
         let selected = select_best_video(&formats).unwrap();
 
