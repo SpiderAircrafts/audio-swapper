@@ -14,7 +14,29 @@ pub struct MuxOptions {
 pub enum VideoEncoding {
     /// 無劣化コピー（`-c:v copy`）
     Copy,
+    /// 1440p へアップスケールし DNxHR 中間コーデックで再エンコードする
+    Dnxhr {
+        profile: DnxhrProfile,
+        scale: ScaleTo,
+    },
 }
+
+/// DNxHR のプロファイル。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DnxhrProfile {
+    /// 8bit 4:2:2（`dnxhr_hq`）
+    Hq,
+}
+
+/// アップスケール先。短辺を指定値に揃え、長辺はアスペクト比を保って決める。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScaleTo {
+    /// 横長: 高さを揃える
+    Height(u32),
+}
+
+/// アップスケール時に揃える短辺の長さ
+pub const UPSCALE_SHORT_SIDE: u32 = 1440;
 
 /// 出力方針。
 #[derive(Debug, Clone, PartialEq)]
@@ -25,16 +47,25 @@ pub struct OutputPlan {
 impl OutputPlan {
     /// 出力ファイルの拡張子
     pub fn extension(&self) -> &'static str {
-        "mkv"
+        match self.video {
+            VideoEncoding::Copy => "mkv",
+            VideoEncoding::Dnxhr { .. } => "mxf",
+        }
     }
 }
 
 /// 元映像とオプションから出力方針を決める。
 pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
-    let _ = (source, options);
-    OutputPlan {
-        video: VideoEncoding::Copy,
-    }
+    let _ = source;
+    let video = if options.upscale {
+        VideoEncoding::Dnxhr {
+            profile: DnxhrProfile::Hq,
+            scale: ScaleTo::Height(UPSCALE_SHORT_SIDE),
+        }
+    } else {
+        VideoEncoding::Copy
+    };
+    OutputPlan { video }
 }
 
 #[cfg(test)]
@@ -56,5 +87,23 @@ mod tests {
 
         assert_eq!(plan.video, VideoEncoding::Copy);
         assert_eq!(plan.extension(), "mkv");
+    }
+
+    fn upscale() -> MuxOptions {
+        MuxOptions { upscale: true }
+    }
+
+    #[test]
+    fn アップスケール有効で短辺1440未満ならdnxhrでアップスケールしてmxfに出力する() {
+        let plan = plan_output(&source(1920, 1080, 8), &upscale());
+
+        assert_eq!(
+            plan.video,
+            VideoEncoding::Dnxhr {
+                profile: DnxhrProfile::Hq,
+                scale: ScaleTo::Height(1440),
+            }
+        );
+        assert_eq!(plan.extension(), "mxf");
     }
 }
