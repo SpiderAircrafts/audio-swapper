@@ -1,5 +1,8 @@
 //! 音声のラウドネス測定（ffmpeg の loudnorm フィルタ）と、ノーマライズ量の算出。
 
+use std::ffi::OsString;
+use std::path::Path;
+
 use serde::Deserialize;
 
 /// 測定したラウドネス。無音の場合は負の無限大になる。
@@ -47,6 +50,23 @@ pub fn parse_loudnorm_output(stderr: &str) -> Result<Loudness, LoudnessError> {
     })
 }
 
+/// ラウドネスを測定する ffmpeg の引数（入出力とフィルタのみ）を組み立てる。
+///
+/// 測定結果は info レベルのログとして標準エラー出力に書かれるため、実行側は
+/// ログレベルを info 未満に絞ってはならない。
+pub fn build_measure_args(audio: &Path, video_duration_secs: f64) -> Vec<OsString> {
+    let d = video_duration_secs;
+    vec![
+        "-i".into(),
+        audio.into(),
+        "-af".into(),
+        format!("atrim=end={d},loudnorm=print_format=json").into(),
+        "-f".into(),
+        "null".into(),
+        "-".into(),
+    ]
+}
+
 /// YouTube の再生時ノーマライズの目安とされる統合ラウドネス（LUFS）
 pub const TARGET_INTEGRATED_LUFS: f64 = -14.0;
 /// ノーマライズ後に許容するトゥルーピークの上限（dBTP）
@@ -71,6 +91,7 @@ fn parse_db(value: &str) -> Result<f64, LoudnessError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::path::Path;
 
     /// 実際の `ffmpeg -af loudnorm=print_format=json -f null -` の標準エラー出力末尾
     const MEASURED: &str = r#"      encoder         : Lavc63.29.100 pcm_s16le
@@ -171,5 +192,22 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
         let gain = normalization_gain_db(loudness(f64::NEG_INFINITY, f64::NEG_INFINITY));
 
         assert_eq!(gain, 0.0);
+    }
+
+    #[test]
+    fn 測定は映像の長さで切った範囲の音声に対して行う() {
+        // 実際に出力される（映像の長さで切った）範囲だけを測る
+        let args: Vec<String> = build_measure_args(Path::new("a.wav"), 213.5)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+
+        #[rustfmt::skip]
+        let expected = [
+            "-i", "a.wav",
+            "-af", "atrim=end=213.5,loudnorm=print_format=json",
+            "-f", "null", "-",
+        ];
+        assert_eq!(args, expected);
     }
 }
