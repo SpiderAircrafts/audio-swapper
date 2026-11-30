@@ -50,6 +50,7 @@ struct ProbeStream {
     width: Option<u32>,
     height: Option<u32>,
     duration: Option<String>,
+    pix_fmt: Option<String>,
 }
 
 impl ProbeOutput {
@@ -79,8 +80,26 @@ pub fn parse_video_probe(json: &str) -> Result<SourceVideo, ProbeError> {
         duration_secs: output
             .duration_of(stream)
             .ok_or(ProbeError::UnknownDuration)?,
+        bit_depth: stream.pix_fmt.as_deref().map_or(8, bit_depth_of_pix_fmt),
         ..Default::default()
     })
+}
+
+/// ピクセルフォーマット名からビット深度を求める。
+///
+/// 8bit を超える形式は `yuv420p10le` / `p010le` のように末尾のエンディアン表記
+/// （le / be）の直前にビット数が付くため、それを読む。付かないものは 8bit とみなす
+fn bit_depth_of_pix_fmt(pix_fmt: &str) -> u8 {
+    let Some(body) = pix_fmt
+        .strip_suffix("le")
+        .or_else(|| pix_fmt.strip_suffix("be"))
+    else {
+        return 8;
+    };
+    let digits_start = body
+        .rfind(|c: char| !c.is_ascii_digit())
+        .map_or(0, |i| i + 1);
+    body[digits_start..].parse().unwrap_or(8)
 }
 
 #[cfg(test)]
@@ -131,5 +150,21 @@ mod tests {
         let result = parse_video_probe(pcm24);
 
         assert!(matches!(result, Err(ProbeError::NoVideoStream)));
+    }
+
+    #[test]
+    fn ビット深度をピクセルフォーマットから求める() {
+        // VP9 等は bits_per_raw_sample を持たないため pix_fmt 名から判定する
+        assert_eq!(parse_video_probe(H264_8BIT).unwrap().bit_depth, 8);
+        assert_eq!(parse_video_probe(VP9_10BIT_HDR).unwrap().bit_depth, 10);
+    }
+
+    #[test]
+    fn ピクセルフォーマット名の表記揺れからビット深度を求める() {
+        assert_eq!(bit_depth_of_pix_fmt("yuv444p12le"), 12);
+        // ハードウェアデコーダ由来のセミプレーナ形式
+        assert_eq!(bit_depth_of_pix_fmt("p010le"), 10);
+        // 末尾の数字がビット数ではない 8bit 形式
+        assert_eq!(bit_depth_of_pix_fmt("nv12"), 8);
     }
 }
