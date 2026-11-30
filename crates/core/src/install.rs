@@ -54,6 +54,14 @@ impl ReleaseAssets {
                 AssetKind::Zip,
                 "deno-x86_64-pc-windows-msvc.zip",
             ),
+            ("linux", "x86_64") => (
+                // Python 不要の単体実行ファイル（yt-dlp は Python の zipapp）
+                "yt-dlp_linux",
+                "ffmpeg-master-latest-linux64-gpl.tar.xz",
+                AssetKind::TarXz,
+                "deno-x86_64-unknown-linux-gnu.zip",
+            ),
+            // macOS は yt-dlp/FFmpeg-Builds が配布していないため未対応
             _ => return None,
         };
         Some(Self {
@@ -183,5 +191,30 @@ Path      : C:\\a\\deno\\deno\\target\\release\\deno-x86_64-pc-windows-msvc.zip\
                 kind: AssetKind::Zip,
             }
         );
+    }
+
+    #[test]
+    fn linux_x64向けの取得元() {
+        let assets = ReleaseAssets::for_platform("linux", "x86_64").unwrap();
+
+        let ytdlp = assets.get(Package::YtDlp);
+        assert_eq!(ytdlp.file_name, "yt-dlp_linux");
+        assert_eq!(ytdlp.kind, AssetKind::Executable);
+        let ffmpeg = assets.get(Package::Ffmpeg);
+        assert_eq!(ffmpeg.file_name, "ffmpeg-master-latest-linux64-gpl.tar.xz");
+        assert_eq!(ffmpeg.kind, AssetKind::TarXz);
+        let deno = assets.get(Package::Deno);
+        assert_eq!(deno.file_name, "deno-x86_64-unknown-linux-gnu.zip");
+        assert_eq!(
+            deno.sums_url,
+            "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-unknown-linux-gnu.zip.sha256sum"
+        );
+    }
+
+    #[test]
+    fn 未対応のプラットフォームではnoneを返す() {
+        // yt-dlp/FFmpeg-Builds が macOS 向けを配布していない
+        assert_eq!(ReleaseAssets::for_platform("macos", "aarch64"), None);
+        assert_eq!(ReleaseAssets::for_platform("windows", "aarch64"), None);
     }
 }
