@@ -13,3 +13,6 @@
 .idea/
 Thumbs.db
 .DS_Store
+
+# 内部向けドキュメント（公開リポジトリ化の前に整理するまで追跡しない）
+/docs/internal/
