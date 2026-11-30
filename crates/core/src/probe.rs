@@ -40,10 +40,14 @@ pub enum AudioWarning {
     Lossy { codec: String },
     /// 48kHz 以外。結合時にリサンプリングされる
     SampleRate { actual: u32 },
+    /// 24bit 未満の可逆形式。24bit へ変換しても失われた階調は戻らない
+    BitDepth { actual: u8 },
 }
 
 /// 推奨サンプルレート（Hz）
 pub const RECOMMENDED_SAMPLE_RATE: u32 = 48_000;
+/// 推奨ビット深度
+pub const RECOMMENDED_BIT_DEPTH: u8 = 24;
 
 /// 音質に影響する推奨仕様との差異を列挙する。
 ///
@@ -60,6 +64,11 @@ pub fn audio_warnings(audio: &SourceAudio) -> Vec<AudioWarning> {
         && rate != RECOMMENDED_SAMPLE_RATE
     {
         warnings.push(AudioWarning::SampleRate { actual: rate });
+    }
+    if let Some(bits) = audio.bit_depth
+        && bits < RECOMMENDED_BIT_DEPTH
+    {
+        warnings.push(AudioWarning::BitDepth { actual: bits });
     }
     warnings
 }
@@ -409,5 +418,19 @@ mod tests {
                 "{rate}Hz"
             );
         }
+    }
+
+    #[test]
+    fn 可逆形式で24bit未満なら警告を出す() {
+        let pcm16 =
+            parse_audio_probe(include_str!("../tests/fixtures/ffprobe/pcm16_44k.json")).unwrap();
+
+        assert_eq!(
+            audio_warnings(&pcm16),
+            vec![
+                AudioWarning::SampleRate { actual: 44100 },
+                AudioWarning::BitDepth { actual: 16 },
+            ]
+        );
     }
 }
