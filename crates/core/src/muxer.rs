@@ -33,8 +33,10 @@ pub enum DnxhrProfile {
 /// アップスケール先。短辺を指定値に揃え、長辺はアスペクト比を保って決める。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScaleTo {
-    /// 横長: 高さを揃える
+    /// 横長（正方形を含む）: 高さを揃える
     Height(u32),
+    /// 縦長: 幅を揃える
+    Width(u32),
 }
 
 /// アップスケール時に揃える短辺の長さ
@@ -67,7 +69,11 @@ pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
         };
         VideoEncoding::Dnxhr {
             profile,
-            scale: ScaleTo::Height(UPSCALE_SHORT_SIDE),
+            scale: if source.width >= source.height {
+                ScaleTo::Height(UPSCALE_SHORT_SIDE)
+            } else {
+                ScaleTo::Width(UPSCALE_SHORT_SIDE)
+            },
         }
     } else {
         VideoEncoding::Copy
@@ -130,6 +136,19 @@ mod tests {
             plan.video,
             VideoEncoding::Dnxhr {
                 profile: DnxhrProfile::Hqx,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn 縦長映像は幅を1440に揃える() {
+        let plan = plan_output(&source(1080, 1920, 8), &upscale());
+
+        assert!(matches!(
+            plan.video,
+            VideoEncoding::Dnxhr {
+                scale: ScaleTo::Width(1440),
                 ..
             }
         ));
