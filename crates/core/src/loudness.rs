@@ -47,6 +47,14 @@ pub fn parse_loudnorm_output(stderr: &str) -> Result<Loudness, LoudnessError> {
     })
 }
 
+/// YouTube の再生時ノーマライズの目安とされる統合ラウドネス（LUFS）
+pub const TARGET_INTEGRATED_LUFS: f64 = -14.0;
+
+/// ノーマライズで音声に掛けるゲイン（dB、0 以下）を求める。
+pub fn normalization_gain_db(measured: Loudness) -> f64 {
+    TARGET_INTEGRATED_LUFS - measured.integrated_lufs
+}
+
 fn parse_db(value: &str) -> Result<f64, LoudnessError> {
     value
         .parse()
@@ -113,5 +121,19 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
         );
 
         assert!(matches!(result, Err(LoudnessError::MeasurementNotFound)));
+    }
+
+    fn loudness(integrated_lufs: f64, true_peak_dbtp: f64) -> Loudness {
+        Loudness {
+            integrated_lufs,
+            true_peak_dbtp,
+        }
+    }
+
+    #[test]
+    fn マイナス14lufsより大きければマイナス14lufsまで下げる() {
+        let gain = normalization_gain_db(loudness(-10.0, -20.0));
+
+        assert_eq!(gain, -4.0);
     }
 }
