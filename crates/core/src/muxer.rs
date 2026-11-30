@@ -56,8 +56,8 @@ impl OutputPlan {
 
 /// 元映像とオプションから出力方針を決める。
 pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
-    let _ = source;
-    let video = if options.upscale {
+    let short_side = source.width.min(source.height);
+    let video = if options.upscale && short_side < UPSCALE_SHORT_SIDE {
         VideoEncoding::Dnxhr {
             profile: DnxhrProfile::Hq,
             scale: ScaleTo::Height(UPSCALE_SHORT_SIDE),
@@ -105,5 +105,12 @@ mod tests {
             }
         );
         assert_eq!(plan.extension(), "mxf");
+    }
+
+    #[test]
+    fn アップスケール有効でも短辺1440以上なら無劣化コピーする() {
+        let plan = plan_output(&source(2560, 1440, 8), &upscale());
+
+        assert_eq!(plan.video, VideoEncoding::Copy);
     }
 }
