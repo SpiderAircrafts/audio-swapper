@@ -11,6 +11,10 @@ pub struct Format {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub fps: Option<f64>,
+    /// 総ビットレート（kbps）
+    pub tbr: Option<f64>,
+    /// "https"（DASH） / "m3u8_native"（HLS） など
+    pub protocol: Option<String>,
     /// "SDR" / "HDR10" / "HLG" など
     pub dynamic_range: Option<String>,
 }
@@ -58,6 +62,8 @@ fn compare_quality(a: &Format, b: &Format) -> Ordering {
     (a.short_side(), a.is_hdr(), a.codec_rank())
         .cmp(&(b.short_side(), b.is_hdr(), b.codec_rank()))
         .then_with(|| a.fps.unwrap_or(0.0).total_cmp(&b.fps.unwrap_or(0.0)))
+        // HLS は断片的な取得でダウンロードが遅く、tbr も DASH と比較できないため後回しにする
+        .then_with(|| b.is_hls().cmp(&a.is_hls()))
 }
 
 /// 映像コーデックの優先度。宣言順に優先度が高くなる（派生した `Ord` を比較に使う）。
@@ -95,6 +101,10 @@ impl Format {
             Some(c) if c.starts_with("avc1") => CodecRank::H264,
             _ => CodecRank::Unknown,
         }
+    }
+
+    fn is_hls(&self) -> bool {
+        self.protocol.as_deref().is_some_and(|p| p.starts_with("m3u8"))
     }
 
     fn is_video_only(&self) -> bool {
@@ -348,6 +358,28 @@ mod tests {
     #[test]
     fn 解像度とコーデックが同じならフレームレートが高いものを優先する() {
         let formats = vec![with_fps("303", 60.0), with_fps("248", 30.0)];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "303");
+    }
+
+    fn delivered(id: &str, protocol: &str, tbr: f64) -> Format {
+        Format {
+            protocol: Some(protocol.to_string()),
+            tbr: Some(tbr),
+            ..video_only(id)
+        }
+    }
+
+    #[test]
+    fn 他の条件が同じならhlsよりdashを優先する() {
+        // HLS の tbr はマニフェスト上のピーク値で、DASH の平均値より大きく出るため
+        // tbr だけで比べると HLS が選ばれてしまう
+        let formats = vec![
+            delivered("303", "https", 3081.8),
+            delivered("617", "m3u8_native", 7689.9),
+        ];
 
         let selected = select_best_video(&formats).unwrap();
 
