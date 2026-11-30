@@ -88,4 +88,30 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
             }
         );
     }
+
+    #[test]
+    fn 無音は負の無限大として読み取る() {
+        let silence = r#"[Parsed_loudnorm_1 @ 00000193ca12d300]
+{
+	"input_i" : "-inf",
+	"input_tp" : "-inf",
+	"input_lra" : "0.00",
+	"input_thresh" : "-70.00"
+}"#;
+
+        let measured = parse_loudnorm_output(silence).unwrap();
+
+        assert_eq!(measured.integrated_lufs, f64::NEG_INFINITY);
+        assert_eq!(measured.true_peak_dbtp, f64::NEG_INFINITY);
+    }
+
+    #[test]
+    fn 測定結果が無ければエラーにする() {
+        let result = parse_loudnorm_output(
+            "a.wav: No such file or directory
+",
+        );
+
+        assert!(matches!(result, Err(LoudnessError::MeasurementNotFound)));
+    }
 }
