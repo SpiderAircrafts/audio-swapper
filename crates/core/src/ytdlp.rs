@@ -50,6 +50,15 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
         })
 }
 
+/// 映像コーデックの優先度。宣言順に優先度が高くなる（派生した `Ord` を比較に使う）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum CodecRank {
+    Unknown,
+    H264,
+    Vp9,
+    Av1,
+}
+
 impl Format {
     fn has_video(&self) -> bool {
         self.vcodec.as_deref() != Some("none")
@@ -69,13 +78,12 @@ impl Format {
         matches!(self.dynamic_range.as_deref(), Some(r) if r != "SDR")
     }
 
-    /// コーデックの優先度（大きいほど優先）
-    fn codec_rank(&self) -> u8 {
+    fn codec_rank(&self) -> CodecRank {
         match self.vcodec.as_deref() {
-            Some(c) if c.starts_with("av01") => 3,
-            Some(c) if c.starts_with("vp9") || c.starts_with("vp09") => 2,
-            Some(c) if c.starts_with("avc1") => 1,
-            _ => 0,
+            Some(c) if c.starts_with("av01") => CodecRank::Av1,
+            Some(c) if c.starts_with("vp9") || c.starts_with("vp09") => CodecRank::Vp9,
+            Some(c) if c.starts_with("avc1") => CodecRank::H264,
+            _ => CodecRank::Unknown,
         }
     }
 
