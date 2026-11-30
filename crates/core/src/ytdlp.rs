@@ -14,19 +14,43 @@ pub struct Format {
 #[derive(Debug, PartialEq)]
 pub struct SelectedVideo<'a> {
     pub format: &'a Format,
+    pub source: StreamSource,
+}
+
+/// 選ばれた映像ストリームの種別。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum StreamSource {
+    /// 映像のみのストリーム（通常はこちらが選ばれる）
+    VideoOnly,
+    /// 映像・音声一体型のストリーム。映像のみが一つも無い場合のフォールバックで、
+    /// 結合時は映像トラックだけを使う。低画質（360p 等）であることが多いため利用者へ警告する
+    Muxed,
 }
 
 /// `formats` から結合に使う最高品質の映像ストリームを選ぶ。
 pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
+    if let Some(format) = formats.iter().find(|f| f.is_video_only()) {
+        return Some(SelectedVideo {
+            format,
+            source: StreamSource::VideoOnly,
+        });
+    }
     formats
         .iter()
         .find(|f| f.has_video())
-        .map(|format| SelectedVideo { format })
+        .map(|format| SelectedVideo {
+            format,
+            source: StreamSource::Muxed,
+        })
 }
 
 impl Format {
     fn has_video(&self) -> bool {
         self.vcodec.as_deref() != Some("none")
+    }
+
+    fn is_video_only(&self) -> bool {
+        self.has_video() && self.acodec.as_deref() == Some("none")
     }
 }
 
@@ -94,5 +118,25 @@ mod tests {
     #[test]
     fn 音声のみしか無ければnoneを返す() {
         assert_eq!(select_best_video(&[audio_only("251")]), None);
+    }
+
+    fn muxed(id: &str) -> Format {
+        Format {
+            format_id: id.to_string(),
+            vcodec: Some("avc1.42001E".to_string()),
+            acodec: Some("mp4a.40.2".to_string()),
+            width: Some(640),
+            height: Some(360),
+        }
+    }
+
+    #[test]
+    fn 映像音声一体型より映像のみを優先する() {
+        let formats = vec![muxed("18"), video_only("303")];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "303");
+        assert_eq!(selected.source, StreamSource::VideoOnly);
     }
 }
