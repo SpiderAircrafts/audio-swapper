@@ -53,6 +53,15 @@ fn output_template(out_dir: &Path) -> PathBuf {
     Path::new(&escaped).join("video.%(ext)s")
 }
 
+/// [`download_args`] で実行した yt-dlp の標準出力から保存先のパスを取り出す。
+pub fn parse_downloaded_path(stdout: &str) -> Option<PathBuf> {
+    stdout
+        .lines()
+        .map(str::trim)
+        .rfind(|line| !line.is_empty())
+        .map(PathBuf::from)
+}
+
 /// 動画情報（JSON）を取得する yt-dlp の引数を組み立てる。
 pub fn info_args(tools: &Toolset, url: &str) -> Vec<OsString> {
     let mut args = isolation_args(tools);
@@ -569,5 +578,21 @@ mod tests {
                 .display()
         );
         assert!(args.contains(&expected), "{args:?}");
+    }
+
+    #[test]
+    fn ダウンロード時の標準出力の最終行を保存先パスとして読み取る() {
+        // Windows のコンソール出力を想定し CRLF と末尾の空行を含める
+        let stdout = "work/video.webm\r\n\r\n";
+
+        assert_eq!(
+            parse_downloaded_path(stdout),
+            Some(PathBuf::from("work/video.webm"))
+        );
+    }
+
+    #[test]
+    fn 保存先パスが出力されていなければnoneを返す() {
+        assert_eq!(parse_downloaded_path("\n"), None);
     }
 }
