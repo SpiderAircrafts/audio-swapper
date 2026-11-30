@@ -6,6 +6,7 @@
 pub mod binary;
 pub mod duration;
 pub mod error;
+pub mod install;
 pub mod loudness;
 pub mod muxer;
 pub mod naming;

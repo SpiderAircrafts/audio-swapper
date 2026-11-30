@@ -32,3 +32,20 @@ features = ["derive"]
 
 [workspace.dependencies.indicatif]
 version = "0.18"
+
+[workspace.dependencies.reqwest]
+version = "0.13"
+
+[workspace.dependencies.sha2]
+version = "0.11"
+
+[workspace.dependencies.zip]
+version = "9"
+default-features = false
+features = ["deflate-flate2-zlib-rs"]
+
+[workspace.dependencies.tar]
+version = "0.4"
+
+[workspace.dependencies.lzma-rs]
+version = "0.3"
