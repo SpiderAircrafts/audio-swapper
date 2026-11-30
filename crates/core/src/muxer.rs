@@ -26,6 +26,8 @@ pub enum VideoEncoding {
 pub enum DnxhrProfile {
     /// 8bit 4:2:2（`dnxhr_hq`）
     Hq,
+    /// 10bit 4:2:2（`dnxhr_hqx`）
+    Hqx,
 }
 
 /// アップスケール先。短辺を指定値に揃え、長辺はアスペクト比を保って決める。
@@ -58,8 +60,13 @@ impl OutputPlan {
 pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
     let short_side = source.width.min(source.height);
     let video = if options.upscale && short_side < UPSCALE_SHORT_SIDE {
+        let profile = if source.bit_depth > 8 {
+            DnxhrProfile::Hqx
+        } else {
+            DnxhrProfile::Hq
+        };
         VideoEncoding::Dnxhr {
-            profile: DnxhrProfile::Hq,
+            profile,
             scale: ScaleTo::Height(UPSCALE_SHORT_SIDE),
         }
     } else {
@@ -112,5 +119,19 @@ mod tests {
         let plan = plan_output(&source(2560, 1440, 8), &upscale());
 
         assert_eq!(plan.video, VideoEncoding::Copy);
+    }
+
+    #[test]
+    fn 元映像が10bitならdnxhr_hqxを使う() {
+        // HDR は 10bit のため、HDR 映像もこの経路で 8bit に落とさず扱える
+        let plan = plan_output(&source(1920, 1080, 10), &upscale());
+
+        assert!(matches!(
+            plan.video,
+            VideoEncoding::Dnxhr {
+                profile: DnxhrProfile::Hqx,
+                ..
+            }
+        ));
     }
 }
