@@ -1,6 +1,7 @@
 //! 外部バイナリ（yt-dlp / ffmpeg / ffprobe / deno）の自動取得・更新。
 
 pub mod extract;
+pub mod http;
 #[cfg(test)]
 mod test_support;
 pub mod update;
