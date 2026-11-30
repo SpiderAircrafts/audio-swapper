@@ -153,7 +153,7 @@ async fn 実際のffmpegで10bit_hdr映像をdnxhr_hqxで1440pへアップスケ
     runner.mux(&paths, &plan, |_| {}).await.unwrap();
 
     let output = runner.probe_video(&paths.output).await.unwrap();
-    assert_eq!(paths.output.extension().unwrap(), "mxf");
+    assert_eq!(paths.output.extension().unwrap(), "mov");
     assert_eq!((output.width, output.height), (2560, 1440));
     assert_eq!(output.bit_depth, 10);
     assert_eq!(output.color_primaries.as_deref(), Some("bt2020"));

@@ -82,7 +82,7 @@ impl OutputPlan {
     pub fn extension(&self) -> &'static str {
         match self.video {
             VideoEncoding::Copy => "mkv",
-            VideoEncoding::Dnxhr { .. } => "mxf",
+            VideoEncoding::Dnxhr { .. } => "mov",
         }
     }
 }
@@ -214,7 +214,7 @@ mod tests {
     }
 
     #[test]
-    fn アップスケール有効で短辺1440未満ならdnxhrでアップスケールしてmxfに出力する() {
+    fn アップスケール有効で短辺1440未満ならdnxhrでアップスケールしてmovに出力する() {
         let plan = plan_output(&source(1920, 1080, 8), &upscale());
 
         assert_eq!(
@@ -225,7 +225,7 @@ mod tests {
                 color: ColorTags::default(),
             }
         );
-        assert_eq!(plan.extension(), "mxf");
+        assert_eq!(plan.extension(), "mov");
     }
 
     #[test]
