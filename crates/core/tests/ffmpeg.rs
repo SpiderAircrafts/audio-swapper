@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::process::Command;
 
 use audio_swapper_core::binary::{Tool, Toolset, default_bin_dir};
+use audio_swapper_core::muxer::{MuxOptions, MuxPaths, plan_output};
 use audio_swapper_core::runner::Runner;
 
 fn tools() -> Toolset {
@@ -84,4 +85,47 @@ async fn 実際のffmpegで映像の長さの範囲の音声ラウドネスを�
     // 0dBFS 超えの浮動小数点値をクリップせずに測れていること
     assert!(measured.true_peak_dbtp > 6.0, "{measured:?}");
     assert!(measured.integrated_lufs > 0.0, "{measured:?}");
+}
+
+/// ストリームの実際の終端時刻（最後のパケットの pts + duration）。
+/// Matroska はストリーム単位の duration を持たず、format の duration は
+/// 最長ストリームに合わせられるため、パケットから求める
+fn stream_end_secs(tools: &Toolset, file: &Path, stream: &str) -> f64 {
+    let output = Command::new(tools.path(Tool::Ffprobe))
+        .args(["-v", "error", "-select_streams", &format!("{stream}:0")])
+        .args(["-show_entries", "packet=pts_time,duration_time"])
+        .args(["-of", "csv=p=0"])
+        .arg(file)
+        .output()
+        .unwrap();
+    let text = String::from_utf8(output.stdout).unwrap();
+    let last = text.lines().rfind(|l| !l.trim().is_empty()).unwrap();
+    let (pts, dur) = last.trim().trim_end_matches(',').split_once(',').unwrap();
+    pts.parse::<f64>().unwrap() + dur.parse::<f64>().unwrap()
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで無劣化結合し音声を映像の長さちょうどに揃え進捗を通知する() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    // 音声（3秒）は映像（2秒）より長い
+    let audio = hot_float_audio(&tools, dir.path());
+    let runner = Runner::new(tools.clone());
+    let source = runner.probe_video(&video).await.unwrap();
+    let mut plan = plan_output(&source, &MuxOptions::default());
+    plan.audio_gain_db = -10.0;
+    let paths = MuxPaths {
+        video,
+        audio,
+        output: dir.path().join(format!("out.{}", plan.extension())),
+    };
+
+    let mut events = Vec::new();
+    runner.mux(&paths, &plan, |p| events.push(p)).await.unwrap();
+
+    assert_eq!(stream_end_secs(&tools, &paths.output, "v"), 2.0);
+    assert_eq!(stream_end_secs(&tools, &paths.output, "a"), 2.0);
+    assert!(events.last().unwrap().finished, "{events:?}");
 }

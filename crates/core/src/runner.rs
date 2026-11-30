@@ -7,12 +7,15 @@ use std::ffi::OsString;
 use std::path::Path;
 use std::process::Stdio;
 
+use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
 use tokio::process::Command;
 
 use crate::binary::{Tool, Toolset};
 use crate::error::Error;
 use crate::loudness::{Loudness, build_measure_args, parse_loudnorm_output};
+use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceVideo, parse_video_probe};
+use crate::progress::{FfmpegProgress, ProgressParser};
 
 /// 外部バイナリの実行窓口。
 #[derive(Debug, Clone)]
@@ -48,6 +51,70 @@ impl Runner {
         args.extend(build_measure_args(audio, video_duration_secs));
         let output = self.run(Tool::Ffmpeg, args).await?;
         Ok(parse_loudnorm_output(&output.stderr)?)
+    }
+
+    /// 映像と音声を結合する。進捗はブロックごとに `on_progress` へ通知する。
+    ///
+    /// 出力先が既に存在する場合は上書きせずエラーにする。
+    pub async fn mux(
+        &self,
+        paths: &MuxPaths,
+        plan: &OutputPlan,
+        mut on_progress: impl FnMut(FfmpegProgress),
+    ) -> Result<(), Error> {
+        let tool = Tool::Ffmpeg;
+        #[rustfmt::skip]
+        let mut args: Vec<OsString> = [
+            "-hide_banner", "-nostdin", "-nostats", "-v", "error",
+            "-progress", "pipe:1",
+            // 利用者のファイルを誤って上書きしない
+            "-n",
+        ]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+        args.extend(build_ffmpeg_args(paths, plan));
+
+        let mut child = self
+            .command(tool)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|source| Error::Spawn { tool, source })?;
+        let stdout = child.stdout.take().expect("stdout は piped で起動している");
+        let mut stderr = child.stderr.take().expect("stderr は piped で起動している");
+
+        // 片方のパイプだけを読むと、もう片方のバッファが溢れて ffmpeg が停止し得るため並行して読む
+        let read_progress = async {
+            let mut lines = BufReader::new(stdout).lines();
+            let mut parser = ProgressParser::default();
+            while let Ok(Some(line)) = lines.next_line().await {
+                if let Some(progress) = parser.feed(&line) {
+                    on_progress(progress);
+                }
+            }
+        };
+        let read_stderr = async {
+            let mut buf = Vec::new();
+            let _ = stderr.read_to_end(&mut buf).await;
+            String::from_utf8_lossy(&buf).into_owned()
+        };
+        let ((), stderr_text) = tokio::join!(read_progress, read_stderr);
+
+        let status = child
+            .wait()
+            .await
+            .map_err(|source| Error::Spawn { tool, source })?;
+        if !status.success() {
+            return Err(Error::Failed {
+                tool,
+                status,
+                stderr: stderr_text,
+            });
+        }
+        Ok(())
     }
 
     async fn run(&self, tool: Tool, args: Vec<OsString>) -> Result<Output, Error> {
