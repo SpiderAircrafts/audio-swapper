@@ -42,6 +42,8 @@ pub enum AudioWarning {
     SampleRate { actual: u32 },
     /// 24bit 未満の可逆形式。24bit へ変換しても失われた階調は戻らない
     BitDepth { actual: u8 },
+    /// 浮動小数点 PCM。0dBFS を超える部分は 24bit 整数への変換で音割れする恐れがある
+    FloatSamples,
 }
 
 /// 推奨サンプルレート（Hz）
@@ -69,6 +71,9 @@ pub fn audio_warnings(audio: &SourceAudio) -> Vec<AudioWarning> {
         && bits < RECOMMENDED_BIT_DEPTH
     {
         warnings.push(AudioWarning::BitDepth { actual: bits });
+    }
+    if audio.codec.starts_with("pcm_f") {
+        warnings.push(AudioWarning::FloatSamples);
     }
     warnings
 }
@@ -432,5 +437,13 @@ mod tests {
                 AudioWarning::BitDepth { actual: 16 },
             ]
         );
+    }
+
+    #[test]
+    fn 浮動小数点pcmには警告を出す() {
+        let f32 =
+            parse_audio_probe(include_str!("../tests/fixtures/ffprobe/f32_48k.json")).unwrap();
+
+        assert_eq!(audio_warnings(&f32), vec![AudioWarning::FloatSamples]);
     }
 }
