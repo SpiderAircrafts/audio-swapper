@@ -4,7 +4,12 @@
 #[derive(Debug, Clone, PartialEq)]
 pub struct DurationPlan {
     pub adjustment: Adjustment,
+    /// 尺の差が大きく、頭出しミスや別バージョン音源の可能性があるため実行前に確認すべきか
+    pub needs_confirmation: bool,
 }
+
+/// これ以上の尺の差があれば実行確認を求める（秒）
+pub const CONFIRMATION_THRESHOLD_SECS: f64 = 5.0;
 
 /// 結合時の尺の補正方法。
 #[derive(Debug, Clone, PartialEq)]
@@ -25,7 +30,10 @@ pub fn plan_duration(video_secs: f64, audio_secs: f64) -> DurationPlan {
             video_shortfall_secs: audio_secs - video_secs,
         }
     };
-    DurationPlan { adjustment }
+    DurationPlan {
+        adjustment,
+        needs_confirmation: (video_secs - audio_secs).abs() >= CONFIRMATION_THRESHOLD_SECS,
+    }
 }
 
 #[cfg(test)]
@@ -49,5 +57,39 @@ mod tests {
                 video_shortfall_secs: 2.5
             }
         );
+    }
+
+    #[test]
+    fn 同じ長さなら音声をそのまま使い不足は無い() {
+        let plan = plan_duration(10.0, 10.0);
+
+        assert_eq!(
+            plan.adjustment,
+            Adjustment::KeepFullAudio {
+                video_shortfall_secs: 0.0
+            }
+        );
+    }
+
+    #[test]
+    fn 差が5秒以上なら実行確認を求める() {
+        // 頭出しミスや別バージョンの音源を指定した可能性があるため
+        let plan = plan_duration(100.0, 95.0);
+
+        assert!(plan.needs_confirmation);
+    }
+
+    #[test]
+    fn 差が5秒未満なら実行確認は不要() {
+        let plan = plan_duration(100.0, 95.01);
+
+        assert!(!plan.needs_confirmation);
+    }
+
+    #[test]
+    fn 音声の方が5秒以上長い場合も実行確認を求める() {
+        let plan = plan_duration(95.0, 100.0);
+
+        assert!(plan.needs_confirmation);
     }
 }
