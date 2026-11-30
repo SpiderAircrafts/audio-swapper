@@ -38,24 +38,17 @@ pub enum StreamSource {
 
 /// `formats` から結合に使う最高品質の映像ストリームを選ぶ。
 pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
-    if let Some(format) = formats
-        .iter()
-        .filter(|f| f.is_video_only())
-        .max_by(|a, b| compare_quality(a, b))
-    {
-        return Some(SelectedVideo {
-            format,
-            source: StreamSource::VideoOnly,
-        });
-    }
-    formats
-        .iter()
-        .filter(|f| f.has_video())
-        .max_by(|a, b| compare_quality(a, b))
-        .map(|format| SelectedVideo {
-            format,
-            source: StreamSource::Muxed,
-        })
+    let best_of = |source: StreamSource| {
+        formats
+            .iter()
+            .filter(|f| match source {
+                StreamSource::VideoOnly => f.is_video_only(),
+                StreamSource::Muxed => f.has_video(),
+            })
+            .max_by(|a, b| compare_quality(a, b))
+            .map(|format| SelectedVideo { format, source })
+    };
+    best_of(StreamSource::VideoOnly).or_else(|| best_of(StreamSource::Muxed))
 }
 
 /// 映像品質の比較。`Greater` なら `a` の方が優先される。
