@@ -6,10 +6,22 @@ use std::path::PathBuf;
 use crate::probe::SourceVideo;
 
 /// 利用者が指定する結合オプション。
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct MuxOptions {
     /// 短辺 1440 未満の映像を 1440 へアップスケールするか（既定: しない）
     pub upscale: bool,
+    /// YouTube の再生音量に合わせて音声を下げるか（既定: する）。
+    /// 下げ幅は [`crate::loudness::normalization_gain_db`] で求める
+    pub normalize: bool,
+}
+
+impl Default for MuxOptions {
+    fn default() -> Self {
+        Self {
+            upscale: false,
+            normalize: true,
+        }
+    }
 }
 
 /// 映像ストリームの扱い。
@@ -61,6 +73,8 @@ pub struct OutputPlan {
     pub video: VideoEncoding,
     /// 出力の長さ（秒）。音声はこの長さに切り捨て／無音補完する
     pub duration_secs: f64,
+    /// 音声に掛けるゲイン（dB）。ラウドネス測定後に呼び出し側が設定する
+    pub audio_gain_db: f64,
 }
 
 impl OutputPlan {
@@ -101,6 +115,7 @@ pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
     OutputPlan {
         video,
         duration_secs: source.duration_secs,
+        audio_gain_db: 0.0,
     }
 }
 
@@ -158,7 +173,13 @@ pub fn build_ffmpeg_args(paths: &MuxPaths, plan: &OutputPlan) -> Vec<OsString> {
     // -shortest を使わないのは、映像の書き出し終了で止めるため無劣化コピー時に
     // 音声が数十ミリ秒短くなるから。映像の長さを明示して正確に揃える
     let d = plan.duration_secs;
-    push(&["-af", &format!("atrim=end={d},apad=whole_dur={d}")]);
+    let mut audio_filters = Vec::new();
+    if plan.audio_gain_db != 0.0 {
+        // 浮動小数点 PCM の 0dBFS 超えを、整数 PCM 化や無音補完より前に解消するため先頭に置く
+        audio_filters.push(format!("volume={:.2}dB", plan.audio_gain_db));
+    }
+    audio_filters.push(format!("atrim=end={d},apad=whole_dur={d}"));
+    push(&["-af", &audio_filters.join(",")]);
     args.push(paths.output.clone().into());
     args
 }
@@ -186,7 +207,10 @@ mod tests {
     }
 
     fn upscale() -> MuxOptions {
-        MuxOptions { upscale: true }
+        MuxOptions {
+            upscale: true,
+            ..Default::default()
+        }
     }
 
     #[test]
@@ -341,5 +365,24 @@ mod tests {
         let args = args_of(&plan);
 
         assert!(!args.iter().any(|a| a.starts_with("-color")));
+    }
+
+    #[test]
+    fn ノーマライズは既定で有効() {
+        assert!(MuxOptions::default().normalize);
+    }
+
+    #[test]
+    fn 音声ゲインがあれば切り捨て_無音補完の前に音量を下げる() {
+        // 浮動小数点 PCM の 0dBFS 超えを、整数 PCM 化や無音補完より前に解消するため先頭に置く
+        let mut plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
+        plan.audio_gain_db = -4.25;
+
+        let args = args_of(&plan);
+
+        assert!(contains_seq(
+            &args,
+            &["-af", "volume=-4.25dB,atrim=end=10,apad=whole_dur=10"]
+        ));
     }
 }
