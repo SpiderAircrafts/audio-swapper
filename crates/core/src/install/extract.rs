@@ -81,19 +81,7 @@ fn matching_name<'a>(entry_path: &str, names: &[&'a str]) -> Option<&'a str> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::io::Write;
-
-    /// ffmpeg の配布物と同じく、実行ファイルがサブディレクトリにある zip を作る
-    fn make_zip(path: &Path, entries: &[(&str, &[u8])]) {
-        let file = std::fs::File::create(path).unwrap();
-        let mut zip = zip::ZipWriter::new(file);
-        for (name, data) in entries {
-            zip.start_file(*name, zip::write::SimpleFileOptions::default())
-                .unwrap();
-            zip.write_all(data).unwrap();
-        }
-        zip.finish().unwrap();
-    }
+    use crate::install::test_support::{make_tar_xz, make_zip};
 
     #[test]
     fn zipからサブディレクトリにある指定ファイルを取り出す() {
@@ -121,22 +109,6 @@ mod tests {
         assert_eq!(std::fs::read(dest.join("ffmpeg.exe")).unwrap(), b"ffmpeg");
         assert_eq!(std::fs::read(dest.join("ffprobe.exe")).unwrap(), b"ffprobe");
         assert!(!dest.join("README.txt").exists());
-    }
-
-    /// Linux 向け ffmpeg の配布物と同じ構成の tar.xz を作る
-    fn make_tar_xz(path: &Path, entries: &[(&str, &[u8])]) {
-        let mut builder = tar::Builder::new(Vec::new());
-        for (name, data) in entries {
-            let mut header = tar::Header::new_gnu();
-            header.set_size(data.len() as u64);
-            header.set_mode(0o755);
-            header.set_cksum();
-            builder.append_data(&mut header, name, *data).unwrap();
-        }
-        let tar = builder.into_inner().unwrap();
-        let mut xz = Vec::new();
-        lzma_rs::xz_compress(&mut tar.as_slice(), &mut xz).unwrap();
-        std::fs::write(path, xz).unwrap();
     }
 
     #[test]

@@ -1,6 +1,8 @@
 //! 外部バイナリ（yt-dlp / ffmpeg / ffprobe / deno）の自動取得・更新。
 
 pub mod extract;
+#[cfg(test)]
+mod test_support;
 
 /// 取得単位。ffmpeg と ffprobe は同じアーカイブで配布されるため1つにまとめる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
