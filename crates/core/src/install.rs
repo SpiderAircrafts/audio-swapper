@@ -3,6 +3,7 @@
 pub mod extract;
 #[cfg(test)]
 mod test_support;
+pub mod update;
 
 /// 取得単位。ffmpeg と ffprobe は同じアーカイブで配布されるため1つにまとめる。
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -88,6 +89,11 @@ impl ReleaseAssets {
                 kind: AssetKind::Zip,
             },
         })
+    }
+
+    /// 実行中のプラットフォーム向けの取得元
+    pub fn current() -> Option<Self> {
+        Self::for_platform(std::env::consts::OS, std::env::consts::ARCH)
     }
 
     pub fn get(&self, package: Package) -> &Asset {
