@@ -1,5 +1,92 @@
 //! 外部バイナリ（yt-dlp / ffmpeg / ffprobe / deno）の自動取得・更新。
 
+/// 取得単位。ffmpeg と ffprobe は同じアーカイブで配布されるため1つにまとめる。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Package {
+    YtDlp,
+    /// ffmpeg と ffprobe
+    Ffmpeg,
+    Deno,
+}
+
+/// 配布物の形式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AssetKind {
+    /// 実行ファイル単体
+    Executable,
+    Zip,
+    TarXz,
+}
+
+/// 1つの配布物の取得元。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Asset {
+    pub url: String,
+    /// 配布元が公開するチェックサムの URL
+    pub sums_url: String,
+    /// 配布物のファイル名（チェックサム一覧から該当行を探すのに使う）
+    pub file_name: String,
+    pub kind: AssetKind,
+}
+
+/// プラットフォームごとの配布物の取得元。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReleaseAssets {
+    ytdlp: Asset,
+    ffmpeg: Asset,
+    deno: Asset,
+}
+
+/// yt-dlp は公式が一般利用者向けに推奨する nightly チャンネルを使う
+/// （stable は古くなりがちでサイト側の変更で壊れやすいと公式が明記している）
+const YTDLP_BASE: &str = "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download";
+/// ffmpeg は yt-dlp 公式が推奨する yt-dlp/FFmpeg-Builds（latest は master ビルドのみ）
+const FFMPEG_BASE: &str = "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest";
+const DENO_BASE: &str = "https://github.com/denoland/deno/releases/latest/download";
+
+impl ReleaseAssets {
+    /// `os` / `arch` は `std::env::consts::OS` / `ARCH` の値。未対応なら `None`
+    pub fn for_platform(os: &str, arch: &str) -> Option<Self> {
+        let (ytdlp, ffmpeg, ffmpeg_kind, deno) = match (os, arch) {
+            ("windows", "x86_64") => (
+                "yt-dlp.exe",
+                "ffmpeg-master-latest-win64-gpl.zip",
+                AssetKind::Zip,
+                "deno-x86_64-pc-windows-msvc.zip",
+            ),
+            _ => return None,
+        };
+        Some(Self {
+            ytdlp: Asset {
+                url: format!("{YTDLP_BASE}/{ytdlp}"),
+                sums_url: format!("{YTDLP_BASE}/SHA2-256SUMS"),
+                file_name: ytdlp.into(),
+                kind: AssetKind::Executable,
+            },
+            ffmpeg: Asset {
+                url: format!("{FFMPEG_BASE}/{ffmpeg}"),
+                sums_url: format!("{FFMPEG_BASE}/checksums.sha256"),
+                file_name: ffmpeg.into(),
+                kind: ffmpeg_kind,
+            },
+            deno: Asset {
+                url: format!("{DENO_BASE}/{deno}"),
+                sums_url: format!("{DENO_BASE}/{deno}.sha256sum"),
+                file_name: deno.into(),
+                kind: AssetKind::Zip,
+            },
+        })
+    }
+
+    pub fn get(&self, package: Package) -> &Asset {
+        match package {
+            Package::YtDlp => &self.ytdlp,
+            Package::Ffmpeg => &self.ffmpeg,
+            Package::Deno => &self.deno,
+        }
+    }
+}
+
 /// 配布元が公開するチェックサムから `file_name` の SHA-256（小文字の16進）を取り出す。
 ///
 /// 配布元ごとに書式が異なる（`<hash>  <file>` の一覧 / ハッシュ単体 / PowerShell の
@@ -63,5 +150,38 @@ Path      : C:\\a\\deno\\deno\\target\\release\\deno-x86_64-pc-windows-msvc.zip\
     #[test]
     fn 対象ファイルのハッシュが無ければnoneを返す() {
         assert_eq!(expected_sha256(YTDLP_SUMS, "yt-dlp_macos"), None);
+    }
+
+    #[test]
+    fn windows_x64向けの取得元() {
+        let assets = ReleaseAssets::for_platform("windows", "x86_64").unwrap();
+
+        assert_eq!(
+            assets.get(Package::YtDlp),
+            &Asset {
+                url: "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/yt-dlp.exe".into(),
+                sums_url: "https://github.com/yt-dlp/yt-dlp-nightly-builds/releases/latest/download/SHA2-256SUMS".into(),
+                file_name: "yt-dlp.exe".into(),
+                kind: AssetKind::Executable,
+            }
+        );
+        assert_eq!(
+            assets.get(Package::Ffmpeg),
+            &Asset {
+                url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-win64-gpl.zip".into(),
+                sums_url: "https://github.com/yt-dlp/FFmpeg-Builds/releases/download/latest/checksums.sha256".into(),
+                file_name: "ffmpeg-master-latest-win64-gpl.zip".into(),
+                kind: AssetKind::Zip,
+            }
+        );
+        assert_eq!(
+            assets.get(Package::Deno),
+            &Asset {
+                url: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip".into(),
+                sums_url: "https://github.com/denoland/deno/releases/latest/download/deno-x86_64-pc-windows-msvc.zip.sha256sum".into(),
+                file_name: "deno-x86_64-pc-windows-msvc.zip".into(),
+                kind: AssetKind::Zip,
+            }
+        );
     }
 }
