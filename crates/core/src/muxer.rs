@@ -22,7 +22,17 @@ pub enum VideoEncoding {
     Dnxhr {
         profile: DnxhrProfile,
         scale: ScaleTo,
+        color: ColorTags,
     },
+}
+
+/// 出力に明示する色情報（ffmpeg の `-color_primaries` / `-color_trc` / `-colorspace`）。
+/// 不明な項目は指定しない。
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct ColorTags {
+    pub primaries: Option<String>,
+    pub transfer: Option<String>,
+    pub space: Option<String>,
 }
 
 /// DNxHR のプロファイル。
@@ -73,6 +83,11 @@ pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
         };
         VideoEncoding::Dnxhr {
             profile,
+            color: ColorTags {
+                primaries: source.color_primaries.clone(),
+                transfer: source.color_transfer.clone(),
+                space: source.color_space.clone(),
+            },
             scale: if source.width >= source.height {
                 ScaleTo::Height(UPSCALE_SHORT_SIDE)
             } else {
@@ -112,7 +127,11 @@ pub fn build_ffmpeg_args(
     push(&["-map", "0:v:0", "-map", "1:a:0"]);
     match &plan.video {
         VideoEncoding::Copy => push(&["-c:v", "copy"]),
-        VideoEncoding::Dnxhr { profile, scale } => {
+        VideoEncoding::Dnxhr {
+            profile,
+            scale,
+            color,
+        } => {
             let scale_filter = match scale {
                 ScaleTo::Height(h) => format!("scale=-2:{h}:flags=lanczos"),
                 ScaleTo::Width(w) => format!("scale={w}:-2:flags=lanczos"),
@@ -123,6 +142,16 @@ pub fn build_ffmpeg_args(
             };
             push(&["-vf", &scale_filter, "-c:v", "dnxhd"]);
             push(&["-profile:v", profile_name, "-pix_fmt", pix_fmt]);
+            // 再エンコードではストリームの色情報が失われ得るため、元映像の値を明示する
+            for (flag, value) in [
+                ("-color_primaries", &color.primaries),
+                ("-color_trc", &color.transfer),
+                ("-colorspace", &color.space),
+            ] {
+                if let Some(v) = value {
+                    push(&[flag, v]);
+                }
+            }
         }
     }
     push(&["-c:a", "pcm_s24le", "-ar", "48000"]);
@@ -168,6 +197,7 @@ mod tests {
             VideoEncoding::Dnxhr {
                 profile: DnxhrProfile::Hq,
                 scale: ScaleTo::Height(1440),
+                color: ColorTags::default(),
             }
         );
         assert_eq!(plan.extension(), "mxf");
@@ -290,5 +320,32 @@ mod tests {
         assert!(contains_seq(&args, &["-vf", "scale=1440:-2:flags=lanczos"]));
         assert!(contains_seq(&args, &["-profile:v", "dnxhr_hqx"]));
         assert!(contains_seq(&args, &["-pix_fmt", "yuv422p10le"]));
+    }
+
+    #[test]
+    fn 再エンコード時は元映像の色情報を出力に引き継ぐ() {
+        // HDR10 の色情報。引き継がないと再生側で SDR として誤解釈される
+        let hdr = SourceVideo {
+            color_primaries: Some("bt2020".to_string()),
+            color_transfer: Some("smpte2084".to_string()),
+            color_space: Some("bt2020nc".to_string()),
+            ..source(1920, 1080, 10)
+        };
+        let plan = plan_output(&hdr, &upscale());
+
+        let args = args_of(&plan, &keep_audio());
+
+        assert!(contains_seq(&args, &["-color_primaries", "bt2020"]));
+        assert!(contains_seq(&args, &["-color_trc", "smpte2084"]));
+        assert!(contains_seq(&args, &["-colorspace", "bt2020nc"]));
+    }
+
+    #[test]
+    fn 色情報が不明なら色情報の指定を付けない() {
+        let plan = plan_output(&source(1920, 1080, 8), &upscale());
+
+        let args = args_of(&plan, &keep_audio());
+
+        assert!(!args.iter().any(|a| a.starts_with("-color")));
     }
 }
