@@ -340,4 +340,69 @@ mod tests {
         );
         assert_eq!(remote.downloaded().len(), 3);
     }
+
+    /// v1 一式を配置済みの状態を作る
+    async fn installed_v1() -> (tempfile::TempDir, Toolset, FakeRemote) {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = Toolset::new(dir.path());
+        let mut remote = FakeRemote::default();
+        publish_all(&mut remote, "v1", "v1", "v1");
+        ensure_tools(&remote, &tools, &assets(), &mut |_| {})
+            .await
+            .unwrap();
+        (dir, tools, remote)
+    }
+
+    async fn ensure(remote: &FakeRemote, tools: &Toolset) -> EnsureReport {
+        ensure_tools(remote, tools, &assets(), &mut |_| {})
+            .await
+            .unwrap()
+    }
+
+    #[tokio::test]
+    async fn yt_dlpに変化が無ければ何も取得しない() {
+        let (_dir, tools, remote) = installed_v1().await;
+
+        let report = ensure(&remote, &tools).await;
+
+        assert_eq!(report.installed, vec![]);
+        assert_eq!(remote.downloaded().len(), 3, "初回の取得分のみ");
+    }
+
+    #[tokio::test]
+    async fn yt_dlpに変化が無ければffmpegやdenoの新版があっても取得しない() {
+        // ffmpeg（約 200MB）は YouTube の仕様変更と無関係に毎日更新されるため、毎回は追従しない
+        let (_dir, tools, mut remote) = installed_v1().await;
+        publish_all(&mut remote, "v1", "v2", "v2");
+
+        let report = ensure(&remote, &tools).await;
+
+        assert_eq!(report.installed, vec![]);
+        assert_eq!(installed_version(&tools, Tool::Ffmpeg), "ffmpeg v1");
+    }
+
+    #[tokio::test]
+    async fn yt_dlpが変われば取得し直し_変化のあったものだけ取得し直す() {
+        let (_dir, tools, mut remote) = installed_v1().await;
+        publish_all(&mut remote, "v2", "v2", "v1");
+
+        let report = ensure(&remote, &tools).await;
+
+        assert_eq!(report.installed, vec![Package::YtDlp, Package::Ffmpeg]);
+        assert_eq!(installed_version(&tools, Tool::YtDlp), "yt-dlp v2");
+        assert_eq!(installed_version(&tools, Tool::Ffmpeg), "ffmpeg v2");
+        assert_eq!(installed_version(&tools, Tool::Ffprobe), "ffprobe v2");
+        assert_eq!(installed_version(&tools, Tool::Deno), "deno v1");
+    }
+
+    #[tokio::test]
+    async fn yt_dlpに変化が無くても欠けているツールは取得する() {
+        let (_dir, tools, remote) = installed_v1().await;
+        std::fs::remove_file(tools.path(Tool::Ffprobe)).unwrap();
+
+        let report = ensure(&remote, &tools).await;
+
+        assert_eq!(report.installed, vec![Package::Ffmpeg]);
+        assert_eq!(tools.missing(), vec![]);
+    }
 }
