@@ -46,6 +46,11 @@ pub enum Tool {
 impl Tool {
     pub const ALL: [Tool; 4] = [Tool::YtDlp, Tool::Ffmpeg, Tool::Ffprobe, Tool::Deno];
 
+    /// 実行ファイル名（Windows では `.exe` 付き）
+    pub fn file_name(self) -> String {
+        format!("{}{EXE_SUFFIX}", self.file_stem())
+    }
+
     fn file_stem(self) -> &'static str {
         match self {
             Tool::YtDlp => "yt-dlp",
@@ -81,7 +86,7 @@ impl Toolset {
     }
 
     pub fn path(&self, tool: Tool) -> PathBuf {
-        self.dir.join(format!("{}{EXE_SUFFIX}", tool.file_stem()))
+        self.dir.join(tool.file_name())
     }
 
     /// 配置されていないツールを `Tool::ALL` の順で返す。
