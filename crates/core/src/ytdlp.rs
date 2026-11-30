@@ -2,8 +2,25 @@
 
 use std::cmp::Ordering;
 
+use serde::Deserialize;
+
+/// `yt-dlp -J` が返す動画メタデータのうち、本アプリで使う項目。
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct VideoInfo {
+    pub id: String,
+    pub title: String,
+    /// 動画の長さ（秒）
+    pub duration: Option<f64>,
+    pub formats: Vec<Format>,
+}
+
+/// `yt-dlp -J` の出力（JSON文字列）を解釈する。
+pub fn parse_video_info(json: &str) -> Result<VideoInfo, serde_json::Error> {
+    serde_json::from_str(json)
+}
+
 /// yt-dlp が返す `formats` 配列の1要素。選定に必要な項目のみ保持する。
-#[derive(Debug, Clone, Default, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 pub struct Format {
     pub format_id: String,
     pub vcodec: Option<String>,
@@ -406,5 +423,27 @@ mod tests {
 
         assert_eq!(selected.format.format_id, "22");
         assert_eq!(selected.source, StreamSource::Muxed);
+    }
+
+    /// 実際の `yt-dlp -J` 出力から選定に必要な項目だけを残したもの（URL 等は除去済み）
+    const FIXTURE_4K60_HDR: &str = include_str!("../tests/fixtures/ytdlp/4k60_hdr.json");
+
+    #[test]
+    fn ytdlpのjsonから動画情報を読み込める() {
+        let info = parse_video_info(FIXTURE_4K60_HDR).unwrap();
+
+        assert_eq!(info.id, "LXb3EKWsInQ");
+        assert_eq!(info.duration, Some(314.0));
+        assert_eq!(info.formats.len(), 72);
+    }
+
+    #[test]
+    fn 実際の4k_hdr動画では2160pのhdr_av1を選ぶ() {
+        let info = parse_video_info(FIXTURE_4K60_HDR).unwrap();
+
+        let selected = select_best_video(&info.formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "701");
+        assert_eq!(selected.source, StreamSource::VideoOnly);
     }
 }
