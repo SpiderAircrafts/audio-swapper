@@ -1,7 +1,7 @@
 //! yt-dlp のメタデータ（`-J` 出力）の解釈と、最高品質の映像ストリーム選定。
 
 /// yt-dlp が返す `formats` 配列の1要素。選定に必要な項目のみ保持する。
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Format {
     pub format_id: String,
     pub vcodec: Option<String>,
@@ -80,6 +80,7 @@ mod tests {
             acodec: Some("none".to_string()),
             width: Some(1920),
             height: Some(1080),
+            ..Default::default()
         }
     }
 
@@ -102,8 +103,7 @@ mod tests {
             format_id: id.to_string(),
             vcodec: Some("none".to_string()),
             acodec: Some("opus".to_string()),
-            width: None,
-            height: None,
+            ..Default::default()
         }
     }
 
@@ -125,6 +125,7 @@ mod tests {
             acodec: Some("none".to_string()),
             width: Some(320),
             height: Some(180),
+            ..Default::default()
         };
 
         assert_eq!(select_best_video(&[storyboard]), None);
@@ -142,6 +143,7 @@ mod tests {
             acodec: Some("mp4a.40.2".to_string()),
             width: Some(640),
             height: Some(360),
+            ..Default::default()
         }
     }
 
