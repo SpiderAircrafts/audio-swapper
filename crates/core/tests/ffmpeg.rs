@@ -9,6 +9,8 @@ use std::process::Command;
 
 use audio_swapper_core::binary::{Tool, Toolset, default_bin_dir};
 use audio_swapper_core::muxer::{MuxOptions, MuxPaths, plan_output};
+use audio_swapper_core::pipeline::{Event, Warning, mux_local};
+use audio_swapper_core::probe::AudioWarning;
 use audio_swapper_core::runner::Runner;
 
 fn tools() -> Toolset {
@@ -198,4 +200,34 @@ async fn 出力先に既存ファイルがあれば上書きする() {
     runner.mux(&paths, &plan, |_| {}).await.unwrap();
 
     assert_eq!(stream_end_secs(&tools, &paths.output, "v"), 2.0);
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn ダウンロード済み映像と音声から解析_測定_結合までを行い警告と進捗を通知する() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    let audio = hot_float_audio(&tools, dir.path());
+    let runner = Runner::new(tools.clone());
+    let out_dir = dir.path().to_path_buf();
+
+    let mut events = Vec::new();
+    let output = mux_local(
+        &runner,
+        &video,
+        &audio,
+        &MuxOptions::default(),
+        |ext| out_dir.join(format!("result.{ext}")),
+        &mut |e| events.push(e),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(output, dir.path().join("result.mkv"));
+    assert!(events.contains(&Event::Warning(Warning::Audio(AudioWarning::FloatSamples))));
+    assert!(events.contains(&Event::Muxing { fraction: 1.0 }));
+    // 0dBFS 超えの音声がノーマライズされ、音割れせずに出力されていること
+    let measured = runner.measure_loudness(&output, 2.0).await.unwrap();
+    assert!(measured.true_peak_dbtp <= -1.0, "{measured:?}");
 }

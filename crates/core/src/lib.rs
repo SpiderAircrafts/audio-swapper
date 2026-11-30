@@ -9,6 +9,7 @@ pub mod error;
 pub mod loudness;
 pub mod muxer;
 pub mod naming;
+pub mod pipeline;
 pub mod probe;
 pub mod progress;
 pub mod runner;

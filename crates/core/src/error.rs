@@ -24,6 +24,10 @@ pub enum Error {
     VideoInfo(#[source] serde_json::Error),
     #[error("yt-dlp がダウンロード先のパスを出力しませんでした")]
     DownloadedPathMissing,
+    #[error("動画に利用できる映像ストリームがありません")]
+    NoVideoFormat,
+    #[error("作業用の一時ディレクトリを作成できません: {0}")]
+    WorkDir(#[source] std::io::Error),
     #[error(transparent)]
     Probe(#[from] ProbeError),
     #[error(transparent)]
