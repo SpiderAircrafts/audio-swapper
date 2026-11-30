@@ -1,7 +1,37 @@
 //! 外部バイナリ（yt-dlp / ffmpeg / ffprobe / deno）の配置場所の管理。
 
 use std::env::consts::EXE_SUFFIX;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
+
+/// アプリ名。データディレクトリ名などに使う。
+pub const APP_NAME: &str = "audio-swapper";
+
+/// 外部バイナリの既定の配置先。
+///
+/// - デバッグビルド: リポジトリ直下の `.dev-bin`（`scripts/setup-dev-bin.*` で用意する）
+/// - リリースビルド: [`release_bin_dir`]
+pub fn default_bin_dir() -> Option<PathBuf> {
+    if cfg!(debug_assertions) {
+        Some(dev_bin_dir())
+    } else {
+        release_bin_dir()
+    }
+}
+
+/// リリースビルドでの配置先（Windows: `%LOCALAPPDATA%udio-swapperin`、
+/// Linux: `~/.local/share/audio-swapper/bin`）。OS からホームディレクトリ等を取得できなければ `None`。
+pub fn release_bin_dir() -> Option<PathBuf> {
+    dirs::data_local_dir().map(|d| d.join(APP_NAME).join("bin"))
+}
+
+fn dev_bin_dir() -> PathBuf {
+    // CARGO_MANIFEST_DIR は crates/core を指すため、2階層上がリポジトリ直下
+    Path::new(env!("CARGO_MANIFEST_DIR"))
+        .ancestors()
+        .nth(2)
+        .expect("crates/core はリポジトリ直下から2階層下にある")
+        .join(".dev-bin")
+}
 
 /// アプリが利用する外部バイナリ。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,7 +70,7 @@ impl Toolset {
         Self { dir: dir.into() }
     }
 
-    pub fn dir(&self) -> &std::path::Path {
+    pub fn dir(&self) -> &Path {
         &self.dir
     }
 
@@ -61,7 +91,6 @@ impl Toolset {
 mod tests {
     use super::*;
     use std::env::consts::EXE_SUFFIX;
-    use std::path::Path;
 
     #[test]
     fn 各ツールのパスは指定ディレクトリ直下の実行ファイルになる() {
@@ -108,5 +137,23 @@ mod tests {
         touch(&tools.path(Tool::Ffprobe));
 
         assert_eq!(tools.missing(), vec![Tool::Ffmpeg, Tool::Deno]);
+    }
+
+    #[test]
+    #[cfg(debug_assertions)]
+    fn デバッグビルドの既定配置先はリポジトリ直下の_dev_bin() {
+        let dir = default_bin_dir().unwrap();
+
+        assert_eq!(dir.file_name().unwrap(), ".dev-bin");
+        // リポジトリ直下（Workspace ルート）であること
+        assert!(dir.parent().unwrap().join("Cargo.lock").is_file());
+    }
+
+    #[test]
+    fn リリースビルドの配置先はosのアプリデータディレクトリ配下() {
+        let dir = release_bin_dir().unwrap();
+
+        assert!(dir.starts_with(dirs::data_local_dir().unwrap()));
+        assert!(dir.ends_with(Path::new("audio-swapper").join("bin")));
     }
 }
