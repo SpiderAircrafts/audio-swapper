@@ -29,7 +29,11 @@ pub enum StreamSource {
 
 /// `formats` から結合に使う最高品質の映像ストリームを選ぶ。
 pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
-    if let Some(format) = formats.iter().find(|f| f.is_video_only()) {
+    if let Some(format) = formats
+        .iter()
+        .filter(|f| f.is_video_only())
+        .max_by_key(|f| f.height)
+    {
         return Some(SelectedVideo {
             format,
             source: StreamSource::VideoOnly,
@@ -164,5 +168,22 @@ mod tests {
 
         assert_eq!(selected.format.format_id, "303");
         assert_eq!(selected.source, StreamSource::VideoOnly);
+    }
+
+    fn sized(id: &str, width: u32, height: u32) -> Format {
+        Format {
+            width: Some(width),
+            height: Some(height),
+            ..video_only(id)
+        }
+    }
+
+    #[test]
+    fn 解像度が高いものを選ぶ() {
+        let formats = vec![sized("303", 1920, 1080), sized("308", 2560, 1440)];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "308");
     }
 }
