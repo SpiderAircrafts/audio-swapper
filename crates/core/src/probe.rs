@@ -19,6 +19,19 @@ pub struct SourceVideo {
     pub color_space: Option<String>,
 }
 
+/// 差し替え用音声ファイルの情報。
+#[derive(Debug, Clone, PartialEq)]
+pub struct SourceAudio {
+    /// 例: "pcm_s24le" / "flac" / "mp3"
+    pub codec: String,
+    /// ffprobe の format_name（例: "wav" / "flac"）
+    pub container: String,
+    pub sample_rate: Option<u32>,
+    /// 非可逆圧縮など、ビット深度を持たない形式では `None`
+    pub bit_depth: Option<u8>,
+    pub duration_secs: f64,
+}
+
 /// ffprobe 出力の解析エラー。
 #[derive(Debug, thiserror::Error)]
 pub enum ProbeError {
@@ -26,6 +39,8 @@ pub enum ProbeError {
     Json(#[from] serde_json::Error),
     #[error("映像ストリームが見つかりません")]
     NoVideoStream,
+    #[error("音声ストリームが見つかりません")]
+    NoAudioStream,
     #[error("尺（duration）を取得できません")]
     UnknownDuration,
     #[error("映像の解像度を取得できません")]
@@ -42,6 +57,7 @@ struct ProbeOutput {
 
 #[derive(Debug, Deserialize)]
 struct ProbeFormat {
+    format_name: Option<String>,
     /// ffprobe は数値を文字列で返す（例: "2.000000"）
     duration: Option<String>,
 }
@@ -56,6 +72,9 @@ struct ProbeStream {
     color_primaries: Option<String>,
     color_transfer: Option<String>,
     color_space: Option<String>,
+    codec_name: Option<String>,
+    sample_rate: Option<String>,
+    bits_per_sample: Option<u8>,
 }
 
 impl ProbeOutput {
@@ -92,6 +111,29 @@ pub fn parse_video_probe(json: &str) -> Result<SourceVideo, ProbeError> {
         color_primaries: known(&stream.color_primaries),
         color_transfer: known(&stream.color_transfer),
         color_space: known(&stream.color_space),
+    })
+}
+
+/// ffprobe の出力（JSON）から最初の音声ストリームの情報を取り出す。
+pub fn parse_audio_probe(json: &str) -> Result<SourceAudio, ProbeError> {
+    let output: ProbeOutput = serde_json::from_str(json)?;
+    let stream = output
+        .streams
+        .iter()
+        .find(|s| s.codec_type.as_deref() == Some("audio"))
+        .ok_or(ProbeError::NoAudioStream)?;
+    Ok(SourceAudio {
+        codec: stream.codec_name.clone().unwrap_or_default(),
+        container: output
+            .format
+            .as_ref()
+            .and_then(|f| f.format_name.clone())
+            .unwrap_or_default(),
+        sample_rate: stream.sample_rate.as_deref().and_then(|r| r.parse().ok()),
+        bit_depth: stream.bits_per_sample,
+        duration_secs: output
+            .duration_of(stream)
+            .ok_or(ProbeError::UnknownDuration)?,
     })
 }
 
@@ -216,5 +258,23 @@ mod tests {
         let result = parse_video_probe(json);
 
         assert!(matches!(result, Err(ProbeError::UnknownResolution)));
+    }
+
+    const PCM24_48K: &str = include_str!("../tests/fixtures/ffprobe/pcm24_48k.json");
+
+    #[test]
+    fn pcmのwavからコーデック_サンプルレート_ビット深度_尺を読み取る() {
+        let audio = parse_audio_probe(PCM24_48K).unwrap();
+
+        assert_eq!(
+            audio,
+            SourceAudio {
+                codec: "pcm_s24le".to_string(),
+                container: "wav".to_string(),
+                sample_rate: Some(48000),
+                bit_depth: Some(24),
+                duration_secs: 3.0,
+            }
+        );
     }
 }
