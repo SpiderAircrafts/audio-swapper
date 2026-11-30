@@ -64,6 +64,7 @@ fn compare_quality(a: &Format, b: &Format) -> Ordering {
         .then_with(|| a.fps.unwrap_or(0.0).total_cmp(&b.fps.unwrap_or(0.0)))
         // HLS は断片的な取得でダウンロードが遅く、tbr も DASH と比較できないため後回しにする
         .then_with(|| b.is_hls().cmp(&a.is_hls()))
+        .then_with(|| a.tbr.unwrap_or(0.0).total_cmp(&b.tbr.unwrap_or(0.0)))
 }
 
 /// 映像コーデックの優先度。宣言順に優先度が高くなる（派生した `Ord` を比較に使う）。
@@ -384,5 +385,17 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "303");
+    }
+
+    #[test]
+    fn 他の条件が同じならビットレートが高いものを優先する() {
+        let formats = vec![
+            delivered("high", "https", 6000.0),
+            delivered("low", "https", 3000.0),
+        ];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "high");
     }
 }
