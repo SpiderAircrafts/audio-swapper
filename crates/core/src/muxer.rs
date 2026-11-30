@@ -155,7 +155,7 @@ pub fn build_ffmpeg_args(
         }
     }
     push(&["-c:a", "pcm_s24le", "-ar", "48000"]);
-    if *adjustment == Adjustment::PadAudioToVideo {
+    if matches!(adjustment, Adjustment::PadAudio { .. }) {
         push(&["-af", "apad", "-shortest"]);
     }
     args.push(paths.output.clone().into());
@@ -250,9 +250,7 @@ mod tests {
     }
 
     fn keep_audio() -> Adjustment {
-        Adjustment::KeepFullAudio {
-            video_shortfall_secs: 0.0,
-        }
+        Adjustment::None
     }
 
     #[test]
@@ -281,7 +279,7 @@ mod tests {
     fn 映像の方が長ければ無音で補って映像の長さで終える() {
         let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
 
-        let args = args_of(&plan, &Adjustment::PadAudioToVideo);
+        let args = args_of(&plan, &Adjustment::PadAudio { secs: 2.0 });
 
         assert!(contains_seq(&args, &["-af", "apad"]));
         assert!(args.contains(&"-shortest".to_string()));
