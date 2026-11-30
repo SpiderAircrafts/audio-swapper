@@ -2,7 +2,7 @@
 
 use std::cmp::Ordering;
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
@@ -36,12 +36,21 @@ pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path
         "-f".into(),
         format_id.into(),
         "-o".into(),
-        out_dir.join("video.%(ext)s").into(),
+        output_template(out_dir).into(),
         "--print".into(),
         "after_move:filepath".into(),
         url.into(),
     ]);
     args
+}
+
+/// 保存先の出力テンプレート。ディレクトリ部分の `%` は置換記法と解釈されないよう `%%` にする。
+///
+/// 非 UTF-8 のパス（Windows の不正なサロゲート等）は損失変換になるが、
+/// `OsStr` のまま扱うには unsafe なバイト操作が必要になるため許容する
+fn output_template(out_dir: &Path) -> PathBuf {
+    let escaped = out_dir.to_string_lossy().replace('%', "%%");
+    Path::new(&escaped).join("video.%(ext)s")
 }
 
 /// 動画情報（JSON）を取得する yt-dlp の引数を組み立てる。
@@ -543,5 +552,22 @@ mod tests {
             URL,
         ];
         assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 保存先のパスに含まれる百分率記号はテンプレート記法として解釈させない() {
+        // yt-dlp の出力テンプレートでは % が置換記法の開始になるため %% へエスケープする
+        let tools = Toolset::new("bin");
+        let out_dir = std::path::Path::new("100%_work");
+
+        let args = strings(&download_args(&tools, URL, "701", out_dir));
+
+        let expected = format!(
+            "{}",
+            std::path::Path::new("100%%_work")
+                .join("video.%(ext)s")
+                .display()
+        );
+        assert!(args.contains(&expected), "{args:?}");
     }
 }
