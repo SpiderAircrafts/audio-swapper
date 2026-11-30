@@ -1,5 +1,7 @@
 //! yt-dlp のメタデータ（`-J` 出力）の解釈と、最高品質の映像ストリーム選定。
 
+use std::cmp::Ordering;
+
 /// yt-dlp が返す `formats` 配列の1要素。選定に必要な項目のみ保持する。
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Format {
@@ -8,6 +10,7 @@ pub struct Format {
     pub acodec: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    pub fps: Option<f64>,
     /// "SDR" / "HDR10" / "HLG" など
     pub dynamic_range: Option<String>,
 }
@@ -34,7 +37,7 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
     if let Some(format) = formats
         .iter()
         .filter(|f| f.is_video_only())
-        .max_by_key(|f| (f.short_side(), f.is_hdr(), f.codec_rank()))
+        .max_by(|a, b| compare_quality(a, b))
     {
         return Some(SelectedVideo {
             format,
@@ -48,6 +51,13 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
             format,
             source: StreamSource::Muxed,
         })
+}
+
+/// 映像品質の比較。`Greater` なら `a` の方が優先される。
+fn compare_quality(a: &Format, b: &Format) -> Ordering {
+    (a.short_side(), a.is_hdr(), a.codec_rank())
+        .cmp(&(b.short_side(), b.is_hdr(), b.codec_rank()))
+        .then_with(|| a.fps.unwrap_or(0.0).total_cmp(&b.fps.unwrap_or(0.0)))
 }
 
 /// 映像コーデックの優先度。宣言順に優先度が高くなる（派生した `Ord` を比較に使う）。
@@ -326,5 +336,21 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "299");
+    }
+
+    fn with_fps(id: &str, fps: f64) -> Format {
+        Format {
+            fps: Some(fps),
+            ..video_only(id)
+        }
+    }
+
+    #[test]
+    fn 解像度とコーデックが同じならフレームレートが高いものを優先する() {
+        let formats = vec![with_fps("303", 60.0), with_fps("248", 30.0)];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "303");
     }
 }
