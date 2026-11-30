@@ -32,6 +32,17 @@ pub struct SourceAudio {
     pub duration_secs: f64,
 }
 
+/// 差し替え用音声が推奨仕様（48kHz / 24bit リニア PCM）から外れていることの警告。
+/// 処理は継続し、結合時に 48kHz / 24bit PCM へ変換する。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AudioWarning {}
+
+/// 音質に影響する推奨仕様との差異を列挙する。
+pub fn audio_warnings(audio: &SourceAudio) -> Vec<AudioWarning> {
+    let _ = audio;
+    Vec::new()
+}
+
 /// ffprobe 出力の解析エラー。
 #[derive(Debug, thiserror::Error)]
 pub enum ProbeError {
@@ -316,5 +327,12 @@ mod tests {
         let result = parse_audio_probe(H264_8BIT);
 
         assert!(matches!(result, Err(ProbeError::NoAudioStream)));
+    }
+
+    #[test]
+    fn 推奨形式の音声には警告を出さない() {
+        let audio = parse_audio_probe(PCM24_48K).unwrap();
+
+        assert_eq!(audio_warnings(&audio), vec![]);
     }
 }
