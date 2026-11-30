@@ -2,6 +2,7 @@
 
 use std::cmp::Ordering;
 use std::ffi::OsString;
+use std::path::Path;
 
 use serde::Deserialize;
 
@@ -23,6 +24,24 @@ fn isolation_args(tools: &Toolset) -> Vec<OsString> {
         "--ffmpeg-location".into(),
         tools.dir().into(),
     ]
+}
+
+/// 選んだフォーマットの映像を `out_dir` へダウンロードする yt-dlp の引数を組み立てる。
+///
+/// 保存先の実際のパスは標準出力の最終行に出力される。
+pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path) -> Vec<OsString> {
+    let mut args = isolation_args(tools);
+    args.extend([
+        "--no-playlist".into(),
+        "-f".into(),
+        format_id.into(),
+        "-o".into(),
+        out_dir.join("video.%(ext)s").into(),
+        "--print".into(),
+        "after_move:filepath".into(),
+        url.into(),
+    ]);
+    args
 }
 
 /// 動画情報（JSON）を取得する yt-dlp の引数を組み立てる。
@@ -497,6 +516,30 @@ mod tests {
             "--no-js-runtimes", "--js-runtimes", deno.as_str(),
             "--ffmpeg-location", "bin",
             "-J", "--no-playlist",
+            URL,
+        ];
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 映像のダウンロードでは選んだフォーマットを指定先に保存しそのパスを出力させる() {
+        let tools = Toolset::new("bin");
+        let out_dir = std::path::Path::new("work");
+
+        let args = strings(&download_args(&tools, URL, "701", out_dir));
+
+        let deno = format!("deno:{}", tools.path(Tool::Deno).display());
+        let template = format!("{}", out_dir.join("video.%(ext)s").display());
+        #[rustfmt::skip]
+        let expected = [
+            "--ignore-config",
+            "--no-js-runtimes", "--js-runtimes", deno.as_str(),
+            "--ffmpeg-location", "bin",
+            "--no-playlist",
+            "-f", "701",
+            "-o", template.as_str(),
+            // 保存後の実際のパス（拡張子はフォーマット次第）を標準出力に書かせる
+            "--print", "after_move:filepath",
             URL,
         ];
         assert_eq!(args, expected);
