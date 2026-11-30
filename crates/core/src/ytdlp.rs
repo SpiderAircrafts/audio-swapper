@@ -76,4 +76,23 @@ mod tests {
 
         assert_eq!(selected.format.format_id, "303");
     }
+
+    #[test]
+    fn ストーリーボードは選ばない() {
+        // ストーリーボード（サムネイル画像列）は vcodec / acodec ともに "none" で返る
+        let storyboard = Format {
+            format_id: "sb0".to_string(),
+            vcodec: Some("none".to_string()),
+            acodec: Some("none".to_string()),
+            width: Some(320),
+            height: Some(180),
+        };
+
+        assert_eq!(select_best_video(&[storyboard]), None);
+    }
+
+    #[test]
+    fn 音声のみしか無ければnoneを返す() {
+        assert_eq!(select_best_video(&[audio_only("251")]), None);
+    }
 }
