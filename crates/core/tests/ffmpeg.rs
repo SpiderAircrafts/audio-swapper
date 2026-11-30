@@ -129,3 +129,35 @@ async fn 実際のffmpegで無劣化結合し音声を映像の長さちょう�
     assert_eq!(stream_end_secs(&tools, &paths.output, "a"), 2.0);
     assert!(events.last().unwrap().finished, "{events:?}");
 }
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで10bit_hdr映像をdnxhr_hqxで1440pへアップスケールし色情報を引き継ぐ() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    let audio = hot_float_audio(&tools, dir.path());
+    let runner = Runner::new(tools.clone());
+    let source = runner.probe_video(&video).await.unwrap();
+    let options = MuxOptions {
+        upscale: true,
+        ..Default::default()
+    };
+    let plan = plan_output(&source, &options);
+    let paths = MuxPaths {
+        video,
+        audio,
+        output: dir.path().join(format!("out.{}", plan.extension())),
+    };
+
+    runner.mux(&paths, &plan, |_| {}).await.unwrap();
+
+    let output = runner.probe_video(&paths.output).await.unwrap();
+    assert_eq!(paths.output.extension().unwrap(), "mxf");
+    assert_eq!((output.width, output.height), (2560, 1440));
+    assert_eq!(output.bit_depth, 10);
+    assert_eq!(output.color_primaries.as_deref(), Some("bt2020"));
+    assert_eq!(output.color_transfer.as_deref(), Some("smpte2084"));
+    assert_eq!(output.color_space.as_deref(), Some("bt2020nc"));
+    assert_eq!(stream_end_secs(&tools, &paths.output, "a"), 2.0);
+}
