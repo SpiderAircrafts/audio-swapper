@@ -32,7 +32,7 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
     if let Some(format) = formats
         .iter()
         .filter(|f| f.is_video_only())
-        .max_by_key(|f| f.height)
+        .max_by_key(|f| f.short_side())
     {
         return Some(SelectedVideo {
             format,
@@ -51,6 +51,15 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
 impl Format {
     fn has_video(&self) -> bool {
         self.vcodec.as_deref() != Some("none")
+    }
+
+    /// 解像度の比較に使う短辺の長さ。片方しか分からない場合はその値を使い、両方欠落なら 0。
+    fn short_side(&self) -> u32 {
+        match (self.width, self.height) {
+            (Some(w), Some(h)) => w.min(h),
+            (Some(v), None) | (None, Some(v)) => v,
+            (None, None) => 0,
+        }
     }
 
     fn is_video_only(&self) -> bool {
@@ -185,5 +194,17 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "308");
+    }
+
+    #[test]
+    fn 解像度は短辺で比較する() {
+        // 縦長動画は height が大きくなるが、YouTube の画質区分（1080p 等）は短辺で決まる
+        let portrait_1080p = sized("portrait", 1080, 1920);
+        let landscape_1440p = sized("landscape", 2560, 1440);
+        let formats = vec![portrait_1080p, landscape_1440p];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "landscape");
     }
 }
