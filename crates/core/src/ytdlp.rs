@@ -34,7 +34,7 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
     if let Some(format) = formats
         .iter()
         .filter(|f| f.is_video_only())
-        .max_by_key(|f| (f.short_side(), f.is_hdr()))
+        .max_by_key(|f| (f.short_side(), f.is_hdr(), f.codec_rank()))
     {
         return Some(SelectedVideo {
             format,
@@ -67,6 +67,14 @@ impl Format {
     /// dynamic_range 欠落は SDR とみなす。判別できない映像を HDR 前提の 10bit 処理へ回さないため
     fn is_hdr(&self) -> bool {
         matches!(self.dynamic_range.as_deref(), Some(r) if r != "SDR")
+    }
+
+    /// コーデックの優先度（大きいほど優先）
+    fn codec_rank(&self) -> u8 {
+        match self.vcodec.as_deref() {
+            Some(c) if c.starts_with("av01") => 1,
+            _ => 0,
+        }
     }
 
     fn is_video_only(&self) -> bool {
@@ -264,5 +272,24 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "315");
+    }
+
+    fn with_codec(id: &str, vcodec: &str) -> Format {
+        Format {
+            vcodec: Some(vcodec.to_string()),
+            ..video_only(id)
+        }
+    }
+
+    #[test]
+    fn 同じ解像度ならav1をvp9より優先する() {
+        let formats = vec![
+            with_codec("699", "av01.0.09M.08"),
+            with_codec("303", "vp9"),
+        ];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "699");
     }
 }
