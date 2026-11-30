@@ -14,7 +14,7 @@ use crate::binary::{Tool, Toolset};
 use crate::error::Error;
 use crate::loudness::{Loudness, build_measure_args, parse_loudnorm_output};
 use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
-use crate::probe::{SourceVideo, parse_video_probe};
+use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
 
 /// 外部バイナリの実行窓口。
@@ -38,6 +38,12 @@ impl Runner {
     pub async fn probe_video(&self, path: &Path) -> Result<SourceVideo, Error> {
         let output = self.run(Tool::Ffprobe, probe_args(path)).await?;
         Ok(parse_video_probe(&output.stdout)?)
+    }
+
+    /// 音声ファイルを ffprobe で解析する。
+    pub async fn probe_audio(&self, path: &Path) -> Result<SourceAudio, Error> {
+        let output = self.run(Tool::Ffprobe, probe_args(path)).await?;
+        Ok(parse_audio_probe(&output.stdout)?)
     }
 
     /// 音声のうち映像の長さの範囲のラウドネスを測定する。

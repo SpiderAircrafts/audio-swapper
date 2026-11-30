@@ -161,3 +161,17 @@ async fn 実際のffmpegで10bit_hdr映像をdnxhr_hqxで1440pへアップスケ
     assert_eq!(output.color_space.as_deref(), Some("bt2020nc"));
     assert_eq!(stream_end_secs(&tools, &paths.output, "a"), 2.0);
 }
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffprobeで音声の形式と尺を解析できる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let audio = hot_float_audio(&tools, dir.path());
+
+    let source = Runner::new(tools).probe_audio(&audio).await.unwrap();
+
+    assert_eq!(source.codec, "pcm_f32le");
+    assert_eq!(source.sample_rate, Some(48000));
+    assert_eq!(source.duration_secs, 3.0);
+}
