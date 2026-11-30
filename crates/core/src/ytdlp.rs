@@ -50,7 +50,9 @@ impl Format {
     }
 
     fn is_video_only(&self) -> bool {
-        self.has_video() && self.acodec.as_deref() == Some("none")
+        // acodec 欠落を一体型扱いにしないのは、音声は差し替えるため誤判定しても
+        // 実害が無い一方、一体型扱いにすると高画質ストリームを取りこぼし得るため
+        self.has_video() && matches!(self.acodec.as_deref(), None | Some("none"))
     }
 }
 
@@ -133,6 +135,30 @@ mod tests {
     #[test]
     fn 映像音声一体型より映像のみを優先する() {
         let formats = vec![muxed("18"), video_only("303")];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "303");
+        assert_eq!(selected.source, StreamSource::VideoOnly);
+    }
+
+    #[test]
+    fn 映像のみが無ければ一体型をフォールバックとして選ぶ() {
+        let formats = vec![audio_only("251"), muxed("18")];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "18");
+        assert_eq!(selected.source, StreamSource::Muxed);
+    }
+
+    #[test]
+    fn acodecが欠落したフォーマットは映像のみとして扱う() {
+        let missing_acodec = Format {
+            acodec: None,
+            ..video_only("303")
+        };
+        let formats = vec![muxed("18"), missing_acodec];
 
         let selected = select_best_video(&formats).unwrap();
 
