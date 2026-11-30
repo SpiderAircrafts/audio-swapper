@@ -51,6 +51,9 @@ struct ProbeStream {
     height: Option<u32>,
     duration: Option<String>,
     pix_fmt: Option<String>,
+    color_primaries: Option<String>,
+    color_transfer: Option<String>,
+    color_space: Option<String>,
 }
 
 impl ProbeOutput {
@@ -81,8 +84,16 @@ pub fn parse_video_probe(json: &str) -> Result<SourceVideo, ProbeError> {
             .duration_of(stream)
             .ok_or(ProbeError::UnknownDuration)?,
         bit_depth: stream.pix_fmt.as_deref().map_or(8, bit_depth_of_pix_fmt),
-        ..Default::default()
+        color_primaries: known(&stream.color_primaries),
+        color_transfer: known(&stream.color_transfer),
+        color_space: known(&stream.color_space),
     })
+}
+
+/// ffprobe が未指定を表す "unknown" を `None` に揃える。
+/// 色情報としての意味を持たないため、項目が欠落している場合と区別しない
+fn known(value: &Option<String>) -> Option<String> {
+    value.clone().filter(|v| v != "unknown")
 }
 
 /// ピクセルフォーマット名からビット深度を求める。
@@ -166,5 +177,30 @@ mod tests {
         assert_eq!(bit_depth_of_pix_fmt("p010le"), 10);
         // 末尾の数字がビット数ではない 8bit 形式
         assert_eq!(bit_depth_of_pix_fmt("nv12"), 8);
+    }
+
+    #[test]
+    fn 色情報を読み取る() {
+        let video = parse_video_probe(VP9_10BIT_HDR).unwrap();
+
+        assert_eq!(video.color_primaries.as_deref(), Some("bt2020"));
+        assert_eq!(video.color_transfer.as_deref(), Some("smpte2084"));
+        assert_eq!(video.color_space.as_deref(), Some("bt2020nc"));
+    }
+
+    #[test]
+    fn 色情報がunknownなら不明として扱う() {
+        let json = r#"{
+            "streams": [{
+                "codec_type": "video", "width": 1920, "height": 1080, "duration": "1.0",
+                "color_primaries": "unknown", "color_transfer": "unknown", "color_space": "unknown"
+            }]
+        }"#;
+
+        let video = parse_video_probe(json).unwrap();
+
+        assert_eq!(video.color_primaries, None);
+        assert_eq!(video.color_transfer, None);
+        assert_eq!(video.color_space, None);
     }
 }
