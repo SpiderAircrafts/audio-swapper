@@ -16,3 +16,6 @@ Thumbs.db
 
 # 内部向けドキュメント（公開リポジトリ化の前に整理するまで追跡しない）
 /docs/internal/
+
+# 開発用外部バイナリ（scripts/setup-dev-bin.* で取得）
+/.dev-bin/
