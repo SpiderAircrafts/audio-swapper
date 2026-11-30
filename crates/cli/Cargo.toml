@@ -1,0 +1,10 @@
+[package]
+name = "audio-swapper-cli"
+description = "audio-swapper の動作検証・バッチ処理用 CLI"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]

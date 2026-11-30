@@ -1,0 +1,10 @@
+[package]
+name = "audio-swapper-core"
+description = "yt-dlp / ffmpeg を制御して YouTube 動画の音源を差し替えるコアロジック"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
