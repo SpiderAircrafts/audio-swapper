@@ -59,6 +59,8 @@ pub const UPSCALE_SHORT_SIDE: u32 = 1440;
 #[derive(Debug, Clone, PartialEq)]
 pub struct OutputPlan {
     pub video: VideoEncoding,
+    /// 出力の長さ（秒）。音声はこの長さに切り捨て／無音補完する
+    pub duration_secs: f64,
 }
 
 impl OutputPlan {
@@ -96,7 +98,10 @@ pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
     } else {
         VideoEncoding::Copy
     };
-    OutputPlan { video }
+    OutputPlan {
+        video,
+        duration_secs: source.duration_secs,
+    }
 }
 
 /// 結合に使うファイルのパス。
@@ -150,8 +155,10 @@ pub fn build_ffmpeg_args(paths: &MuxPaths, plan: &OutputPlan) -> Vec<OsString> {
         }
     }
     push(&["-c:a", "pcm_s24le", "-ar", "48000"]);
-    // 音声を無音で無限に延長したうえで映像の終端で止め、常に映像の長さに揃える
-    push(&["-af", "apad", "-shortest"]);
+    // -shortest を使わないのは、映像の書き出し終了で止めるため無劣化コピー時に
+    // 音声が数十ミリ秒短くなるから。映像の長さを明示して正確に揃える
+    let d = plan.duration_secs;
+    push(&["-af", &format!("atrim=end={d},apad=whole_dur={d}")]);
     args.push(paths.output.clone().into());
     args
 }
@@ -165,6 +172,7 @@ mod tests {
             width,
             height,
             bit_depth,
+            duration_secs: 10.0,
             ..Default::default()
         }
     }
@@ -254,7 +262,7 @@ mod tests {
             "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy",
             "-c:a", "pcm_s24le", "-ar", "48000",
-            "-af", "apad", "-shortest",
+            "-af", "atrim=end=10,apad=whole_dur=10",
             "out.mkv",
         ];
         assert_eq!(args, expected);
@@ -266,15 +274,22 @@ mod tests {
     }
 
     #[test]
-    fn 音声は常に映像の長さに揃える() {
-        // apad で音声を無音で無限に延長し、-shortest で映像の終端に合わせて止める。
-        // 音声が短ければ無音で補われ、長ければ切り捨てられる
-        let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
+    fn 音声は映像の長さちょうどに切り捨てまたは無音で補う() {
+        // -shortest は映像の書き出し終了で止めるため、無劣化コピー時に音声が
+        // 数十ミリ秒短くなる。映像の長さを明示して atrim / apad で正確に揃える
+        let video = SourceVideo {
+            duration_secs: 213.5,
+            ..source(2560, 1440, 8)
+        };
+        let plan = plan_output(&video, &MuxOptions::default());
 
         let args = args_of(&plan);
 
-        assert!(contains_seq(&args, &["-af", "apad", "-shortest"]));
-        assert_eq!(args.last().unwrap(), "out.mkv");
+        assert!(contains_seq(
+            &args,
+            &["-af", "atrim=end=213.5,apad=whole_dur=213.5"]
+        ));
+        assert!(!args.contains(&"-shortest".to_string()));
     }
 
     #[test]

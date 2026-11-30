@@ -5,6 +5,8 @@
 pub struct SourceVideo {
     pub width: u32,
     pub height: u32,
+    /// 映像の長さ（秒）
+    pub duration_secs: f64,
     /// 1サンプルあたりのビット深度（8 / 10 など）
     pub bit_depth: u8,
     /// 例: "bt709" / "bt2020"
