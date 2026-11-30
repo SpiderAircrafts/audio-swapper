@@ -38,7 +38,12 @@ pub struct SourceAudio {
 pub enum AudioWarning {
     /// 非可逆圧縮（MP3 / AAC 等）。既に失われた音質は変換で戻らない
     Lossy { codec: String },
+    /// 48kHz 以外。結合時にリサンプリングされる
+    SampleRate { actual: u32 },
 }
+
+/// 推奨サンプルレート（Hz）
+pub const RECOMMENDED_SAMPLE_RATE: u32 = 48_000;
 
 /// 音質に影響する推奨仕様との差異を列挙する。
 ///
@@ -50,6 +55,11 @@ pub fn audio_warnings(audio: &SourceAudio) -> Vec<AudioWarning> {
         warnings.push(AudioWarning::Lossy {
             codec: audio.codec.clone(),
         });
+    }
+    if let Some(rate) = audio.sample_rate
+        && rate != RECOMMENDED_SAMPLE_RATE
+    {
+        warnings.push(AudioWarning::SampleRate { actual: rate });
     }
     warnings
 }
@@ -375,5 +385,29 @@ mod tests {
             parse_audio_probe(include_str!("../tests/fixtures/ffprobe/flac24_48k.json")).unwrap();
 
         assert_eq!(audio_warnings(&flac), vec![]);
+    }
+
+    fn pcm(codec: &str, sample_rate: u32, bit_depth: u8) -> SourceAudio {
+        SourceAudio {
+            codec: codec.to_string(),
+            container: "wav".to_string(),
+            sample_rate: Some(sample_rate),
+            bit_depth: Some(bit_depth),
+            duration_secs: 3.0,
+        }
+    }
+
+    #[test]
+    fn サンプルレートが48khz以外なら警告を出す() {
+        // 高い側（96kHz）も 48kHz へのリサンプリングが入るため対象
+        for rate in [44100, 96000] {
+            let audio = pcm("pcm_s24le", rate, 24);
+
+            assert_eq!(
+                audio_warnings(&audio),
+                vec![AudioWarning::SampleRate { actual: rate }],
+                "{rate}Hz"
+            );
+        }
     }
 }
