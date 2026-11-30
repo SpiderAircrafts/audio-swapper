@@ -22,8 +22,8 @@ pub enum Error {
     },
     #[error("yt-dlp の動画情報を解析できません: {0}")]
     VideoInfo(#[source] serde_json::Error),
-    #[error("yt-dlp がダウンロード先のパスを出力しませんでした")]
-    DownloadedPathMissing,
+    #[error("yt-dlp のダウンロード結果のファイルが見つかりません")]
+    DownloadedFileMissing,
     #[error("動画に利用できる映像ストリームがありません")]
     NoVideoFormat,
     #[error("作業用の一時ディレクトリを作成できません: {0}")]

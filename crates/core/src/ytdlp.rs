@@ -28,7 +28,7 @@ fn isolation_args(tools: &Toolset) -> Vec<OsString> {
 
 /// 選んだフォーマットの映像を `out_dir` へダウンロードする yt-dlp の引数を組み立てる。
 ///
-/// 保存先の実際のパスは標準出力の最終行に出力される。
+/// 保存先は [`find_downloaded_file`] で探す。
 pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path) -> Vec<OsString> {
     let mut args = isolation_args(tools);
     args.extend([
@@ -37,11 +37,24 @@ pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path
         format_id.into(),
         "-o".into(),
         output_template(out_dir).into(),
-        "--print".into(),
-        "after_move:filepath".into(),
         url.into(),
     ]);
     args
+}
+
+/// [`download_args`] でダウンロードした映像ファイルを `out_dir` から探す。
+///
+/// 保存先パスを yt-dlp に出力させて受け取らないのは、Windows では yt-dlp の標準出力が
+/// コンソールの文字コード（日本語環境では cp932）に固定され、PYTHONIOENCODING 等でも
+/// 変えられないため。cp932 で表せない文字を含むパスが失われる。拡張子はフォーマット次第で
+/// 事前に決まらないため、テンプレートのファイル名部分で探す
+pub fn find_downloaded_file(out_dir: &Path) -> Option<PathBuf> {
+    std::fs::read_dir(out_dir)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        // 途中ファイル（video.webm.part 等）は拡張子の前が "video.webm" になるため対象外になる
+        .find(|path| path.is_file() && path.file_stem().is_some_and(|stem| stem == "video"))
 }
 
 /// 保存先の出力テンプレート。ディレクトリ部分の `%` は置換記法と解釈されないよう `%%` にする。
@@ -51,15 +64,6 @@ pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path
 fn output_template(out_dir: &Path) -> PathBuf {
     let escaped = out_dir.to_string_lossy().replace('%', "%%");
     Path::new(&escaped).join("video.%(ext)s")
-}
-
-/// [`download_args`] で実行した yt-dlp の標準出力から保存先のパスを取り出す。
-pub fn parse_downloaded_path(stdout: &str) -> Option<PathBuf> {
-    stdout
-        .lines()
-        .map(str::trim)
-        .rfind(|line| !line.is_empty())
-        .map(PathBuf::from)
 }
 
 /// 動画情報（JSON）を取得する yt-dlp の引数を組み立てる。
@@ -540,7 +544,7 @@ mod tests {
     }
 
     #[test]
-    fn 映像のダウンロードでは選んだフォーマットを指定先に保存しそのパスを出力させる() {
+    fn 映像のダウンロードでは選んだフォーマットを指定先に保存する() {
         let tools = Toolset::new("bin");
         let out_dir = std::path::Path::new("work");
 
@@ -556,8 +560,6 @@ mod tests {
             "--no-playlist",
             "-f", "701",
             "-o", template.as_str(),
-            // 保存後の実際のパス（拡張子はフォーマット次第）を標準出力に書かせる
-            "--print", "after_move:filepath",
             URL,
         ];
         assert_eq!(args, expected);
@@ -581,18 +583,22 @@ mod tests {
     }
 
     #[test]
-    fn ダウンロード時の標準出力の最終行を保存先パスとして読み取る() {
-        // Windows のコンソール出力を想定し CRLF と末尾の空行を含める
-        let stdout = "work/video.webm\r\n\r\n";
+    fn 作業ディレクトリに保存された映像ファイルを見つける() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("video.webm"), b"").unwrap();
 
         assert_eq!(
-            parse_downloaded_path(stdout),
-            Some(PathBuf::from("work/video.webm"))
+            find_downloaded_file(dir.path()),
+            Some(dir.path().join("video.webm"))
         );
     }
 
     #[test]
-    fn 保存先パスが出力されていなければnoneを返す() {
-        assert_eq!(parse_downloaded_path("\n"), None);
+    fn ダウンロード途中のファイルは対象にしない() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("video.webm.part"), b"").unwrap();
+        std::fs::write(dir.path().join("video.webm.ytdl"), b"").unwrap();
+
+        assert_eq!(find_downloaded_file(dir.path()), None);
     }
 }
