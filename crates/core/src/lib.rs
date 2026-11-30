@@ -5,8 +5,10 @@
 
 pub mod binary;
 pub mod duration;
+pub mod error;
 pub mod loudness;
 pub mod muxer;
 pub mod probe;
 pub mod progress;
+pub mod runner;
 pub mod ytdlp;

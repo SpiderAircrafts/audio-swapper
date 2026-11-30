@@ -56,6 +56,12 @@ impl Tool {
     }
 }
 
+impl std::fmt::Display for Tool {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(self.file_stem())
+    }
+}
+
 /// 一つのディレクトリに揃えて配置された外部バイナリ群。
 ///
 /// 環境変数や PATH は参照しない。利用者の環境に残る古いバイナリや設定による
