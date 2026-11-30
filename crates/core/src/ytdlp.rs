@@ -72,8 +72,9 @@ impl Format {
     /// コーデックの優先度（大きいほど優先）
     fn codec_rank(&self) -> u8 {
         match self.vcodec.as_deref() {
-            Some(c) if c.starts_with("av01") => 2,
-            Some(c) if c.starts_with("vp9") || c.starts_with("vp09") => 1,
+            Some(c) if c.starts_with("av01") => 3,
+            Some(c) if c.starts_with("vp9") || c.starts_with("vp09") => 2,
+            Some(c) if c.starts_with("avc1") => 1,
             _ => 0,
         }
     }
@@ -305,5 +306,17 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "617");
+    }
+
+    #[test]
+    fn 同じ解像度ならh264を未知のコーデックより優先する() {
+        let formats = vec![
+            with_codec("299", "avc1.64002A"),
+            with_codec("hevc", "hev1.1.6.L120.90"),
+        ];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "299");
     }
 }
