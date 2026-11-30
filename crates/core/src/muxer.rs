@@ -1,5 +1,9 @@
 //! 結合方式の決定と ffmpeg 引数の組み立て。
 
+use std::ffi::OsString;
+use std::path::PathBuf;
+
+use crate::duration::Adjustment;
 use crate::probe::SourceVideo;
 
 /// 利用者が指定する結合オプション。
@@ -81,9 +85,40 @@ pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
     OutputPlan { video }
 }
 
+/// 結合に使うファイルのパス。
+#[derive(Debug, Clone, PartialEq)]
+pub struct MuxPaths {
+    pub video: PathBuf,
+    pub audio: PathBuf,
+    pub output: PathBuf,
+}
+
+/// 映像と音声を結合する ffmpeg の引数（入出力とエンコード設定のみ。ログ・進捗系の
+/// グローバルオプションは実行側で付与する）を組み立てる。
+pub fn build_ffmpeg_args(
+    paths: &MuxPaths,
+    plan: &OutputPlan,
+    adjustment: &Adjustment,
+) -> Vec<OsString> {
+    let _ = (plan, adjustment);
+    let mut args: Vec<OsString> = Vec::new();
+    args.extend(["-i".into(), paths.video.clone().into()]);
+    args.extend(["-i".into(), paths.audio.clone().into()]);
+    // 映像・音声一体型ストリームへフォールバックした場合でも、元の音声は使わない
+    for a in ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"] {
+        args.push(a.into());
+    }
+    for a in ["-c:a", "pcm_s24le", "-ar", "48000"] {
+        args.push(a.into());
+    }
+    args.push(paths.output.clone().into());
+    args
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::duration::Adjustment;
 
     fn source(width: u32, height: u32, bit_depth: u8) -> SourceVideo {
         SourceVideo {
@@ -152,5 +187,40 @@ mod tests {
                 ..
             }
         ));
+    }
+
+    fn args_of(plan: &OutputPlan, adjustment: &Adjustment) -> Vec<String> {
+        let paths = MuxPaths {
+            video: "v.webm".into(),
+            audio: "a.wav".into(),
+            output: "out.mkv".into(),
+        };
+        build_ffmpeg_args(&paths, plan, adjustment)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    fn keep_audio() -> Adjustment {
+        Adjustment::KeepFullAudio {
+            video_shortfall_secs: 0.0,
+        }
+    }
+
+    #[test]
+    fn 無劣化コピーでは映像をコピーし音声を48khz_24bit_pcmにする() {
+        let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
+
+        let args = args_of(&plan, &keep_audio());
+
+        #[rustfmt::skip]
+        let expected = [
+            "-i", "v.webm", "-i", "a.wav",
+            "-map", "0:v:0", "-map", "1:a:0",
+            "-c:v", "copy",
+            "-c:a", "pcm_s24le", "-ar", "48000",
+            "out.mkv",
+        ];
+        assert_eq!(args, expected);
     }
 }
