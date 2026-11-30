@@ -207,4 +207,18 @@ mod tests {
 
         assert_eq!(selected.format.format_id, "landscape");
     }
+
+    #[test]
+    fn 解像度が不明なフォーマットは最も低い解像度として扱う() {
+        let unknown = Format {
+            width: None,
+            height: None,
+            ..video_only("unknown")
+        };
+        let formats = vec![unknown, sized("160", 256, 144)];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "160");
+    }
 }
