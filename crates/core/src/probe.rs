@@ -75,6 +75,7 @@ struct ProbeStream {
     codec_name: Option<String>,
     sample_rate: Option<String>,
     bits_per_sample: Option<u8>,
+    bits_per_raw_sample: Option<String>,
 }
 
 impl ProbeOutput {
@@ -130,11 +131,24 @@ pub fn parse_audio_probe(json: &str) -> Result<SourceAudio, ProbeError> {
             .and_then(|f| f.format_name.clone())
             .unwrap_or_default(),
         sample_rate: stream.sample_rate.as_deref().and_then(|r| r.parse().ok()),
-        bit_depth: stream.bits_per_sample,
+        bit_depth: audio_bit_depth(stream),
         duration_secs: output
             .duration_of(stream)
             .ok_or(ProbeError::UnknownDuration)?,
     })
+}
+
+/// 音声のビット深度。PCM は bits_per_sample、FLAC 等は bits_per_raw_sample に入り、
+/// 非可逆圧縮はどちらも持たない（0 または欠落）
+fn audio_bit_depth(stream: &ProbeStream) -> Option<u8> {
+    let raw = stream
+        .bits_per_raw_sample
+        .as_deref()
+        .and_then(|b| b.parse().ok());
+    [stream.bits_per_sample, raw]
+        .into_iter()
+        .flatten()
+        .find(|&b| b > 0)
 }
 
 /// ffprobe が未指定を表す "unknown" を `None` に揃える。
@@ -276,5 +290,31 @@ mod tests {
                 duration_secs: 3.0,
             }
         );
+    }
+
+    #[test]
+    fn flacのビット深度はbits_per_raw_sampleから読み取る() {
+        // FLAC は bits_per_sample が 0 で、実際のビット深度は bits_per_raw_sample に入る
+        let flac = include_str!("../tests/fixtures/ffprobe/flac24_48k.json");
+
+        let audio = parse_audio_probe(flac).unwrap();
+
+        assert_eq!(audio.bit_depth, Some(24));
+    }
+
+    #[test]
+    fn 非可逆圧縮ではビット深度を不明とする() {
+        let mp3 = include_str!("../tests/fixtures/ffprobe/mp3_48k.json");
+
+        let audio = parse_audio_probe(mp3).unwrap();
+
+        assert_eq!(audio.bit_depth, None);
+    }
+
+    #[test]
+    fn 音声ストリームが無ければエラーにする() {
+        let result = parse_audio_probe(H264_8BIT);
+
+        assert!(matches!(result, Err(ProbeError::NoAudioStream)));
     }
 }
