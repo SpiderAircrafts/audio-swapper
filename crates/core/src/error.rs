@@ -20,6 +20,10 @@ pub enum Error {
         status: ExitStatus,
         stderr: String,
     },
+    #[error("yt-dlp の動画情報を解析できません: {0}")]
+    VideoInfo(#[source] serde_json::Error),
+    #[error("yt-dlp がダウンロード先のパスを出力しませんでした")]
+    DownloadedPathMissing,
     #[error(transparent)]
     Probe(#[from] ProbeError),
     #[error(transparent)]

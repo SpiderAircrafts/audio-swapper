@@ -4,7 +4,7 @@
 //! 出力の受け渡しだけを行う。
 
 use std::ffi::OsString;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, BufReader};
@@ -16,6 +16,7 @@ use crate::loudness::{Loudness, build_measure_args, parse_loudnorm_output};
 use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
+use crate::ytdlp::{VideoInfo, download_args, info_args, parse_downloaded_path, parse_video_info};
 
 /// 外部バイナリの実行窓口。
 #[derive(Debug, Clone)]
@@ -32,6 +33,24 @@ struct Output {
 impl Runner {
     pub fn new(tools: Toolset) -> Self {
         Self { tools }
+    }
+
+    /// YouTube の動画情報（フォーマット一覧を含む）を取得する。
+    pub async fn fetch_info(&self, url: &str) -> Result<VideoInfo, Error> {
+        let output = self.run(Tool::YtDlp, info_args(&self.tools, url)).await?;
+        parse_video_info(&output.stdout).map_err(Error::VideoInfo)
+    }
+
+    /// 指定フォーマットの映像を `out_dir` へダウンロードし、保存先のパスを返す。
+    pub async fn download_video(
+        &self,
+        url: &str,
+        format_id: &str,
+        out_dir: &Path,
+    ) -> Result<PathBuf, Error> {
+        let args = download_args(&self.tools, url, format_id, out_dir);
+        let output = self.run(Tool::YtDlp, args).await?;
+        parse_downloaded_path(&output.stdout).ok_or(Error::DownloadedPathMissing)
     }
 
     /// 映像ファイルを ffprobe で解析する。
@@ -145,6 +164,11 @@ impl Runner {
 
     fn command(&self, tool: Tool) -> Command {
         let mut command = Command::new(self.tools.path(tool));
+        if tool == Tool::YtDlp {
+            // yt-dlp（Python）は既定でコンソールの文字コード（日本語 Windows では cp932）で
+            // 出力するため、cp932 で表せない文字を含むタイトルやパスが化ける・失敗するのを防ぐ
+            command.env("PYTHONIOENCODING", "utf-8");
+        }
         // 処理の中断（Future の破棄）時に子プロセスを残さない
         command.kill_on_drop(true);
         #[cfg(windows)]
