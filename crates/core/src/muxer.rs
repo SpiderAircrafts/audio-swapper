@@ -100,21 +100,34 @@ pub fn build_ffmpeg_args(
     plan: &OutputPlan,
     adjustment: &Adjustment,
 ) -> Vec<OsString> {
-    let _ = plan;
-    let mut args: Vec<OsString> = Vec::new();
-    args.extend(["-i".into(), paths.video.clone().into()]);
-    args.extend(["-i".into(), paths.audio.clone().into()]);
+    let mut args: Vec<OsString> = vec![
+        "-i".into(),
+        paths.video.clone().into(),
+        "-i".into(),
+        paths.audio.clone().into(),
+    ];
+    let mut push = |items: &[&str]| args.extend(items.iter().map(OsString::from));
+
     // 映像・音声一体型ストリームへフォールバックした場合でも、元の音声は使わない
-    for a in ["-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy"] {
-        args.push(a.into());
-    }
-    for a in ["-c:a", "pcm_s24le", "-ar", "48000"] {
-        args.push(a.into());
-    }
-    if *adjustment == Adjustment::PadAudioToVideo {
-        for a in ["-af", "apad", "-shortest"] {
-            args.push(a.into());
+    push(&["-map", "0:v:0", "-map", "1:a:0"]);
+    match &plan.video {
+        VideoEncoding::Copy => push(&["-c:v", "copy"]),
+        VideoEncoding::Dnxhr { profile, scale } => {
+            let scale_filter = match scale {
+                ScaleTo::Height(h) => format!("scale=-2:{h}:flags=lanczos"),
+                ScaleTo::Width(w) => format!("scale={w}:-2:flags=lanczos"),
+            };
+            let (profile_name, pix_fmt) = match profile {
+                DnxhrProfile::Hq => ("dnxhr_hq", "yuv422p"),
+                DnxhrProfile::Hqx => ("dnxhr_hqx", "yuv422p10le"),
+            };
+            push(&["-vf", &scale_filter, "-c:v", "dnxhd"]);
+            push(&["-profile:v", profile_name, "-pix_fmt", pix_fmt]);
         }
+    }
+    push(&["-c:a", "pcm_s24le", "-ar", "48000"]);
+    if *adjustment == Adjustment::PadAudioToVideo {
+        push(&["-af", "apad", "-shortest"]);
     }
     args.push(paths.output.clone().into());
     args
@@ -253,5 +266,29 @@ mod tests {
 
         assert!(!args.contains(&"-shortest".to_string()));
         assert!(!args.contains(&"apad".to_string()));
+    }
+
+    #[test]
+    fn dnxhr_hqでは高さ1440へlanczosで拡大し8bit_422で出力する() {
+        let plan = plan_output(&source(1920, 1080, 8), &upscale());
+
+        let args = args_of(&plan, &keep_audio());
+
+        assert!(contains_seq(&args, &["-vf", "scale=-2:1440:flags=lanczos"]));
+        assert!(contains_seq(&args, &["-c:v", "dnxhd"]));
+        assert!(contains_seq(&args, &["-profile:v", "dnxhr_hq"]));
+        assert!(contains_seq(&args, &["-pix_fmt", "yuv422p"]));
+        assert!(!args.contains(&"copy".to_string()));
+    }
+
+    #[test]
+    fn 縦長10bitのdnxhr_hqxでは幅1440へ拡大し10bit_422で出力する() {
+        let plan = plan_output(&source(1080, 1920, 10), &upscale());
+
+        let args = args_of(&plan, &keep_audio());
+
+        assert!(contains_seq(&args, &["-vf", "scale=1440:-2:flags=lanczos"]));
+        assert!(contains_seq(&args, &["-profile:v", "dnxhr_hqx"]));
+        assert!(contains_seq(&args, &["-pix_fmt", "yuv422p10le"]));
     }
 }
