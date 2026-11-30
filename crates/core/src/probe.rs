@@ -28,6 +28,8 @@ pub enum ProbeError {
     NoVideoStream,
     #[error("尺（duration）を取得できません")]
     UnknownDuration,
+    #[error("映像の解像度を取得できません")]
+    UnknownResolution,
 }
 
 /// `ffprobe -print_format json -show_format -show_streams` の出力のうち使う項目。
@@ -76,9 +78,12 @@ pub fn parse_video_probe(json: &str) -> Result<SourceVideo, ProbeError> {
         .iter()
         .find(|s| s.codec_type.as_deref() == Some("video"))
         .ok_or(ProbeError::NoVideoStream)?;
+    let (Some(width), Some(height)) = (stream.width, stream.height) else {
+        return Err(ProbeError::UnknownResolution);
+    };
     Ok(SourceVideo {
-        width: stream.width.unwrap_or(0),
-        height: stream.height.unwrap_or(0),
+        width,
+        height,
         // 尺は音声の切り捨て／無音補完の基準になるため、推測値で代替しない
         duration_secs: output
             .duration_of(stream)
@@ -202,5 +207,14 @@ mod tests {
         assert_eq!(video.color_primaries, None);
         assert_eq!(video.color_transfer, None);
         assert_eq!(video.color_space, None);
+    }
+
+    #[test]
+    fn 解像度が分からなければエラーにする() {
+        let json = r#"{"streams": [{"codec_type": "video", "duration": "1.0"}]}"#;
+
+        let result = parse_video_probe(json);
+
+        assert!(matches!(result, Err(ProbeError::UnknownResolution)));
     }
 }
