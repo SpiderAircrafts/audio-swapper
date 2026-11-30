@@ -5,6 +5,9 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use audio_swapper_core::binary::{Toolset, default_bin_dir};
+use audio_swapper_core::install::ReleaseAssets;
+use audio_swapper_core::install::http::HttpRemote;
+use audio_swapper_core::install::update::{InstallEvent, ensure_tools};
 use audio_swapper_core::muxer::MuxOptions;
 use audio_swapper_core::pipeline::{Event, Warning, swap_audio};
 use audio_swapper_core::probe::AudioWarning;
@@ -51,22 +54,7 @@ async fn main() -> ExitCode {
 
 async fn run(args: &Args) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let tools = Toolset::new(default_bin_dir().ok_or("外部ツールの配置先を決定できません")?);
-    let missing = tools.missing();
-    if !missing.is_empty() {
-        let names: Vec<String> = missing.iter().map(ToString::to_string).collect();
-        let hint = if cfg!(debug_assertions) {
-            "scripts/setup-dev-bin.ps1（Linux は .sh）を実行して用意してください"
-        } else {
-            "外部ツールの自動取得は未実装です"
-        };
-        return Err(format!(
-            "外部ツールが見つかりません（{}）: {}\n{hint}",
-            names.join(", "),
-            tools.dir().display()
-        )
-        .into());
-    }
-
+    let assets = ReleaseAssets::current().ok_or("このプラットフォームには対応していません")?;
     let cwd = std::env::current_dir()?;
     let options = MuxOptions {
         upscale: args.upscale,
@@ -74,6 +62,45 @@ async fn run(args: &Args) -> Result<PathBuf, Box<dyn std::error::Error>> {
     };
     let bar = ProgressBar::new_spinner();
     bar.enable_steady_tick(Duration::from_millis(100));
+
+    let ensured = ensure_tools(
+        &HttpRemote::new()?,
+        &tools,
+        &assets,
+        &mut |event| match event {
+            InstallEvent::Checking => bar.set_message("外部ツールの更新を確認中…"),
+            InstallEvent::Downloading(package) => {
+                bar.set_message(format!("{package} をダウンロード中…"))
+            }
+        },
+    )
+    .await;
+    let ensured = match ensured {
+        Ok(report) => report,
+        Err(e) => {
+            bar.finish_and_clear();
+            return Err(format!(
+                "外部ツールを用意できません（配置先: {}）: {e}",
+                tools.dir().display()
+            )
+            .into());
+        }
+    };
+    if !ensured.installed.is_empty() {
+        let names: Vec<String> = ensured.installed.iter().map(ToString::to_string).collect();
+        say(
+            &bar,
+            format!("外部ツールを取得しました: {}", names.join(", ")),
+        );
+    }
+    if let Some(reason) = &ensured.check_failed {
+        say(
+            &bar,
+            format!(
+                "警告: 外部ツールの更新を確認できなかったため、配置済みの版で続行します（{reason}）"
+            ),
+        );
+    }
 
     let output = swap_audio(
         &Runner::new(tools),

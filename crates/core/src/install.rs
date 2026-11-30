@@ -15,6 +15,16 @@ pub enum Package {
     Deno,
 }
 
+impl std::fmt::Display for Package {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Package::YtDlp => "yt-dlp",
+            Package::Ffmpeg => "ffmpeg",
+            Package::Deno => "deno",
+        })
+    }
+}
+
 /// 配布物の形式。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AssetKind {

@@ -242,20 +242,16 @@ impl Manifest {
     }
 
     fn hash_of(&self, package: Package) -> Option<&str> {
-        self.hashes.get(package_key(package)).map(String::as_str)
+        self.hashes.get(&package_key(package)).map(String::as_str)
     }
 
     fn set(&mut self, package: Package, hash: String) {
-        self.hashes.insert(package_key(package).to_string(), hash);
+        self.hashes.insert(package_key(package), hash);
     }
 }
 
-fn package_key(package: Package) -> &'static str {
-    match package {
-        Package::YtDlp => "yt-dlp",
-        Package::Ffmpeg => "ffmpeg",
-        Package::Deno => "deno",
-    }
+fn package_key(package: Package) -> String {
+    package.to_string()
 }
 
 #[cfg(test)]
