@@ -18,7 +18,16 @@ pub struct SelectedVideo<'a> {
 
 /// `formats` から結合に使う最高品質の映像ストリームを選ぶ。
 pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
-    formats.first().map(|format| SelectedVideo { format })
+    formats
+        .iter()
+        .find(|f| f.has_video())
+        .map(|format| SelectedVideo { format })
+}
+
+impl Format {
+    fn has_video(&self) -> bool {
+        self.vcodec.as_deref() != Some("none")
+    }
 }
 
 #[cfg(test)]
@@ -47,5 +56,24 @@ mod tests {
     #[test]
     fn フォーマットが空ならnoneを返す() {
         assert_eq!(select_best_video(&[]), None);
+    }
+
+    fn audio_only(id: &str) -> Format {
+        Format {
+            format_id: id.to_string(),
+            vcodec: Some("none".to_string()),
+            acodec: Some("opus".to_string()),
+            width: None,
+            height: None,
+        }
+    }
+
+    #[test]
+    fn 音声のみのフォーマットは選ばない() {
+        let formats = vec![audio_only("251"), video_only("303")];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "303");
     }
 }
