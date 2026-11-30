@@ -49,10 +49,17 @@ pub fn parse_loudnorm_output(stderr: &str) -> Result<Loudness, LoudnessError> {
 
 /// YouTube の再生時ノーマライズの目安とされる統合ラウドネス（LUFS）
 pub const TARGET_INTEGRATED_LUFS: f64 = -14.0;
+/// ノーマライズ後に許容するトゥルーピークの上限（dBTP）
+pub const MAX_TRUE_PEAK_DBTP: f64 = -1.0;
 
 /// ノーマライズで音声に掛けるゲイン（dB、0 以下）を求める。
+///
+/// 統合ラウドネスとトゥルーピークのどちらかが上限を超えていれば、両方が上限内に
+/// 収まるまで全体を一律に下げる。リミッター等を使わないためダイナミクスは変わらない
 pub fn normalization_gain_db(measured: Loudness) -> f64 {
-    (TARGET_INTEGRATED_LUFS - measured.integrated_lufs).min(0.0)
+    let for_loudness = TARGET_INTEGRATED_LUFS - measured.integrated_lufs;
+    let for_peak = MAX_TRUE_PEAK_DBTP - measured.true_peak_dbtp;
+    for_loudness.min(for_peak).min(0.0)
 }
 
 fn parse_db(value: &str) -> Result<f64, LoudnessError> {
@@ -143,5 +150,13 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
         let gain = normalization_gain_db(loudness(-20.0, -5.0));
 
         assert_eq!(gain, 0.0);
+    }
+
+    #[test]
+    fn トゥルーピークがマイナス1dbtpを超えればマイナス1dbtpまで下げる() {
+        // 浮動小数点 PCM で 0dBFS を超えていても、整数 PCM 化の前に下げて音割れを防ぐ
+        let gain = normalization_gain_db(loudness(-20.0, 3.0));
+
+        assert_eq!(gain, -4.0);
     }
 }
