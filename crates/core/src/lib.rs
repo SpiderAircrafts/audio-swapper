@@ -8,4 +8,5 @@ pub mod duration;
 pub mod loudness;
 pub mod muxer;
 pub mod probe;
+pub mod progress;
 pub mod ytdlp;
