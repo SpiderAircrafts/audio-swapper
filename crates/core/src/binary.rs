@@ -47,6 +47,14 @@ impl Toolset {
     pub fn path(&self, tool: Tool) -> PathBuf {
         self.dir.join(format!("{}{EXE_SUFFIX}", tool.file_stem()))
     }
+
+    /// 配置されていないツールを `Tool::ALL` の順で返す。
+    pub fn missing(&self) -> Vec<Tool> {
+        Tool::ALL
+            .into_iter()
+            .filter(|&tool| !self.path(tool).is_file())
+            .collect()
+    }
 }
 
 #[cfg(test)]
@@ -75,5 +83,30 @@ mod tests {
             tools.path(Tool::Deno),
             Path::new("bin").join(format!("deno{EXE_SUFFIX}"))
         );
+    }
+
+    fn touch(path: &Path) {
+        std::fs::write(path, b"").unwrap();
+    }
+
+    #[test]
+    fn 全ツールが揃っていれば不足は無い() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = Toolset::new(dir.path());
+        for tool in Tool::ALL {
+            touch(&tools.path(tool));
+        }
+
+        assert_eq!(tools.missing(), vec![]);
+    }
+
+    #[test]
+    fn 欠けているツールを列挙する() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = Toolset::new(dir.path());
+        touch(&tools.path(Tool::YtDlp));
+        touch(&tools.path(Tool::Ffprobe));
+
+        assert_eq!(tools.missing(), vec![Tool::Ffmpeg, Tool::Deno]);
     }
 }
