@@ -50,6 +50,8 @@ pub enum InstallEvent {
 pub struct EnsureReport {
     /// 取得し直した配布物
     pub installed: Vec<Package>,
+    /// 更新を確認・取得できなかった理由。配置済みの版で続行した場合に設定される
+    pub check_failed: Option<String>,
 }
 
 /// 外部バイナリを取得・更新し、配置済みの状態にする。
@@ -66,31 +68,68 @@ pub async fn ensure_tools<R: Remote>(
     let mut report = EnsureReport::default();
 
     let ytdlp = assets.get(Package::YtDlp);
-    let ytdlp_hash = fetch_expected_hash(remote, ytdlp).await?;
-    // yt-dlp は実行ファイル単体で配布されるため、記録ではなく配置済みのファイル自体と比べる
-    let ytdlp_changed = sha256_file(&tools.path(Tool::YtDlp)).ok().as_ref() != Some(&ytdlp_hash);
-    if ytdlp_changed {
-        on_event(InstallEvent::Downloading(Package::YtDlp));
-        install(remote, tools, Package::YtDlp, ytdlp, &ytdlp_hash).await?;
-        report.installed.push(Package::YtDlp);
+    let ytdlp_present = !is_missing(Package::YtDlp);
+    let mut ytdlp_changed = false;
+    if let Some(hash) = tolerate(
+        fetch_expected_hash(remote, ytdlp).await,
+        ytdlp_present,
+        &mut report,
+    )? {
+        // yt-dlp は実行ファイル単体で配布されるため、記録ではなく配置済みのファイル自体と比べる
+        ytdlp_changed = sha256_file(&tools.path(Tool::YtDlp)).ok().as_ref() != Some(&hash);
+        if ytdlp_changed {
+            on_event(InstallEvent::Downloading(Package::YtDlp));
+            let result = install(remote, tools, Package::YtDlp, ytdlp, &hash).await;
+            if tolerate(result, ytdlp_present, &mut report)?.is_some() {
+                report.installed.push(Package::YtDlp);
+            }
+        }
     }
 
     for package in [Package::Ffmpeg, Package::Deno] {
-        if !(ytdlp_changed || is_missing(package)) {
+        let present = !is_missing(package);
+        if !(ytdlp_changed || !present) {
             continue;
         }
         let asset = assets.get(package);
-        let hash = fetch_expected_hash(remote, asset).await?;
-        if !is_missing(package) && manifest.hash_of(package) == Some(hash.as_str()) {
+        let Some(hash) = tolerate(
+            fetch_expected_hash(remote, asset).await,
+            present,
+            &mut report,
+        )?
+        else {
+            continue;
+        };
+        if present && manifest.hash_of(package) == Some(hash.as_str()) {
             continue;
         }
         on_event(InstallEvent::Downloading(package));
-        install(remote, tools, package, asset, &hash).await?;
-        manifest.set(package, hash);
-        manifest.save(tools.dir())?;
-        report.installed.push(package);
+        let result = install(remote, tools, package, asset, &hash).await;
+        if tolerate(result, present, &mut report)?.is_some() {
+            manifest.set(package, hash);
+            manifest.save(tools.dir())?;
+            report.installed.push(package);
+        }
     }
     Ok(report)
+}
+
+/// 通信の失敗（確認・取得できない）は、配置済みの版があれば警告として記録して続行する。
+///
+/// チェックサムの不一致は改ざん・破損の恐れがあるため、配置済みの版があっても止める
+fn tolerate<T>(
+    result: Result<T, InstallError>,
+    present: bool,
+    report: &mut EnsureReport,
+) -> Result<Option<T>, InstallError> {
+    match result {
+        Ok(value) => Ok(Some(value)),
+        Err(e @ (InstallError::Http(_) | InstallError::ChecksumNotFound { .. })) if present => {
+            report.check_failed = Some(e.to_string());
+            Ok(None)
+        }
+        Err(e) => Err(e),
+    }
 }
 
 /// 配布物に含まれる実行ファイル
@@ -404,5 +443,66 @@ mod tests {
 
         assert_eq!(report.installed, vec![Package::Ffmpeg]);
         assert_eq!(tools.missing(), vec![]);
+    }
+
+    #[tokio::test]
+    async fn 配布物のチェックサムが一致しなければ配置済みのファイルを置き換えずエラーにする() {
+        let (_dir, tools, mut remote) = installed_v1().await;
+        publish_all(&mut remote, "v2", "v1", "v1");
+        // 配布物だけが差し替えられた（改ざん・破損）状態
+        let ytdlp = assets().get(Package::YtDlp).url.clone();
+        remote.files.insert(ytdlp, b"tampered".to_vec());
+
+        let result = ensure_tools(&remote, &tools, &assets(), &mut |_| {}).await;
+
+        assert!(matches!(result, Err(InstallError::ChecksumMismatch { .. })));
+        assert_eq!(installed_version(&tools, Tool::YtDlp), "yt-dlp v1");
+    }
+
+    #[tokio::test]
+    async fn 更新を確認できなくても外部バイナリが揃っていれば警告付きで続行する() {
+        let (_dir, tools, mut remote) = installed_v1().await;
+        remote.files.clear(); // オフライン相当
+
+        let report = ensure(&remote, &tools).await;
+
+        assert_eq!(report.installed, vec![]);
+        assert!(report.check_failed.is_some());
+    }
+
+    #[tokio::test]
+    async fn 新版のダウンロードに失敗しても配置済みの版があれば警告付きで続行する() {
+        let (_dir, tools, mut remote) = installed_v1().await;
+        publish_all(&mut remote, "v2", "v1", "v1");
+        // チェックサムは取得できたが、配布物の取得が途中で失敗した状態
+        let ytdlp = assets().get(Package::YtDlp).url.clone();
+        remote.files.remove(&ytdlp);
+
+        let report = ensure(&remote, &tools).await;
+
+        assert!(report.check_failed.is_some());
+        assert_eq!(installed_version(&tools, Tool::YtDlp), "yt-dlp v1");
+    }
+
+    #[tokio::test]
+    async fn yt_dlpが揃っていても他のツールが欠けたまま取得できなければエラーにする() {
+        let (_dir, tools, mut remote) = installed_v1().await;
+        std::fs::remove_file(tools.path(Tool::Ffmpeg)).unwrap();
+        remote.files.clear(); // オフライン相当
+
+        let result = ensure_tools(&remote, &tools, &assets(), &mut |_| {}).await;
+
+        assert!(result.is_err());
+    }
+
+    #[tokio::test]
+    async fn 更新を確認できず外部バイナリが欠けていればエラーにする() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = Toolset::new(dir.path());
+        let remote = FakeRemote::default(); // オフライン相当
+
+        let result = ensure_tools(&remote, &tools, &assets(), &mut |_| {}).await;
+
+        assert!(matches!(result, Err(InstallError::Http(_))));
     }
 }
