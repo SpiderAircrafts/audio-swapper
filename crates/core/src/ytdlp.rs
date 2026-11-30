@@ -1,8 +1,36 @@
 //! yt-dlp のメタデータ（`-J` 出力）の解釈と、最高品質の映像ストリーム選定。
 
 use std::cmp::Ordering;
+use std::ffi::OsString;
 
 use serde::Deserialize;
+
+use crate::binary::{Tool, Toolset};
+
+/// 利用者環境から yt-dlp を隔離する共通引数。
+///
+/// 利用者の設定ファイル・PATH 上の JS ランタイムや ffmpeg が紛れ込むと環境ごとに
+/// 挙動が変わるため、すべて無効化・明示する。
+fn isolation_args(tools: &Toolset) -> Vec<OsString> {
+    let mut deno = OsString::from("deno:");
+    deno.push(tools.path(Tool::Deno));
+    vec![
+        "--ignore-config".into(),
+        "--no-js-runtimes".into(),
+        "--js-runtimes".into(),
+        deno,
+        // ffprobe も同じディレクトリから使わせるため、ファイルではなくディレクトリを渡す
+        "--ffmpeg-location".into(),
+        tools.dir().into(),
+    ]
+}
+
+/// 動画情報（JSON）を取得する yt-dlp の引数を組み立てる。
+pub fn info_args(tools: &Toolset, url: &str) -> Vec<OsString> {
+    let mut args = isolation_args(tools);
+    args.extend(["-J".into(), "--no-playlist".into(), url.into()]);
+    args
+}
 
 /// `yt-dlp -J` が返す動画メタデータのうち、本アプリで使う項目。
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -444,5 +472,33 @@ mod tests {
 
         assert_eq!(selected.format.format_id, "701");
         assert_eq!(selected.source, StreamSource::VideoOnly);
+    }
+
+    fn strings(args: &[std::ffi::OsString]) -> Vec<String> {
+        args.iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect()
+    }
+
+    const URL: &str = "https://www.youtube.com/watch?v=xxxxxxxxxxx";
+
+    #[test]
+    fn 動画情報取得では利用者環境の設定を無視し配置済みのツールだけを使う() {
+        // 利用者の yt-dlp 設定ファイルや PATH 上の JS ランタイムが紛れ込むと
+        // 環境ごとに挙動が変わるため、すべて明示して隔離する
+        let tools = Toolset::new("bin");
+
+        let args = strings(&info_args(&tools, URL));
+
+        let deno = format!("deno:{}", tools.path(Tool::Deno).display());
+        #[rustfmt::skip]
+        let expected = [
+            "--ignore-config",
+            "--no-js-runtimes", "--js-runtimes", deno.as_str(),
+            "--ffmpeg-location", "bin",
+            "-J", "--no-playlist",
+            URL,
+        ];
+        assert_eq!(args, expected);
     }
 }
