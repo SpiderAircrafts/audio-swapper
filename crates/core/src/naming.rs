@@ -6,10 +6,9 @@ pub fn file_stem_from_title(title: &str) -> String {
         .chars()
         .map(|c| if is_forbidden(c) { '_' } else { c })
         .collect();
-    // Windows は末尾のピリオド・空白を含むファイル名を扱えない
-    let trimmed = replaced
-        .trim_start()
-        .trim_end_matches(|c: char| c == '.' || c.is_whitespace());
+    let truncated = truncate_at_char_boundary(replaced.trim_start(), MAX_STEM_BYTES);
+    // Windows は末尾のピリオド・空白を含むファイル名を扱えない。切り詰めで末尾に来る場合もあるため後で行う
+    let trimmed = truncated.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     if trimmed.is_empty() {
         return DEFAULT_STEM.to_string();
     }
@@ -21,6 +20,21 @@ pub fn file_stem_from_title(title: &str) -> String {
 
 /// タイトルからファイル名を作れなかった場合の名前
 const DEFAULT_STEM: &str = "video";
+
+/// ファイル名（拡張子を除く）の上限バイト数。Linux の上限 255 バイトから、拡張子や
+/// GUI 版で付与するタイムスタンプの分を残す
+const MAX_STEM_BYTES: usize = 200;
+
+fn truncate_at_char_boundary(s: &str, max_bytes: usize) -> &str {
+    if s.len() <= max_bytes {
+        return s;
+    }
+    let end = (0..=max_bytes)
+        .rev()
+        .find(|&i| s.is_char_boundary(i))
+        .unwrap_or(0);
+    &s[..end]
+}
 
 /// Windows の予約デバイス名か。拡張子が付いても（`CON.mkv` 等）デバイスとして扱われるため、
 /// 最初のピリオドより前の部分で判定する
@@ -79,5 +93,22 @@ mod tests {
         assert_eq!(file_stem_from_title("NUL.backup"), "_NUL.backup");
         // 予約名を含むだけのものは対象外
         assert_eq!(file_stem_from_title("CONCERT"), "CONCERT");
+    }
+
+    #[test]
+    fn 長すぎるタイトルは文字の途中で切らずに200バイト以内へ切り詰める() {
+        // Linux は 255 バイトが上限。日本語は1文字3バイトのため 66 文字（198 バイト）になる
+        let title = "あ".repeat(300);
+
+        let stem = file_stem_from_title(&title);
+
+        assert_eq!(stem, "あ".repeat(66));
+    }
+
+    #[test]
+    fn 切り詰めた結果の末尾がピリオドや空白になれば取り除く() {
+        let title = format!("{}. 続き", "a".repeat(199));
+
+        assert_eq!(file_stem_from_title(&title), "a".repeat(199));
     }
 }
