@@ -26,6 +26,8 @@ pub enum ProbeError {
     Json(#[from] serde_json::Error),
     #[error("映像ストリームが見つかりません")]
     NoVideoStream,
+    #[error("尺（duration）を取得できません")]
+    UnknownDuration,
 }
 
 /// `ffprobe -print_format json -show_format -show_streams` の出力のうち使う項目。
@@ -73,7 +75,10 @@ pub fn parse_video_probe(json: &str) -> Result<SourceVideo, ProbeError> {
     Ok(SourceVideo {
         width: stream.width.unwrap_or(0),
         height: stream.height.unwrap_or(0),
-        duration_secs: output.duration_of(stream).unwrap_or(0.0),
+        // 尺は音声の切り捨て／無音補完の基準になるため、推測値で代替しない
+        duration_secs: output
+            .duration_of(stream)
+            .ok_or(ProbeError::UnknownDuration)?,
         ..Default::default()
     })
 }
@@ -108,5 +113,23 @@ mod tests {
         let video = parse_video_probe(VP9_10BIT_HDR).unwrap();
 
         assert_eq!(video.duration_secs, 2.0);
+    }
+
+    #[test]
+    fn 尺が分からなければエラーにする() {
+        let json = r#"{"streams": [{"codec_type": "video", "width": 1920, "height": 1080}], "format": {}}"#;
+
+        let result = parse_video_probe(json);
+
+        assert!(matches!(result, Err(ProbeError::UnknownDuration)));
+    }
+
+    #[test]
+    fn 映像ストリームが無ければエラーにする() {
+        let pcm24 = include_str!("../tests/fixtures/ffprobe/pcm24_48k.json");
+
+        let result = parse_video_probe(pcm24);
+
+        assert!(matches!(result, Err(ProbeError::NoVideoStream)));
     }
 }
