@@ -33,6 +33,13 @@ pub enum ProbeError {
 struct ProbeOutput {
     #[serde(default)]
     streams: Vec<ProbeStream>,
+    format: Option<ProbeFormat>,
+}
+
+#[derive(Debug, Deserialize)]
+struct ProbeFormat {
+    /// ffprobe は数値を文字列で返す（例: "2.000000"）
+    duration: Option<String>,
 }
 
 #[derive(Debug, Deserialize)]
@@ -40,6 +47,19 @@ struct ProbeStream {
     codec_type: Option<String>,
     width: Option<u32>,
     height: Option<u32>,
+    duration: Option<String>,
+}
+
+impl ProbeOutput {
+    /// ストリームの尺。Matroska/WebM はストリーム単位の尺を持たないためフォーマットの尺で補う
+    fn duration_of(&self, stream: &ProbeStream) -> Option<f64> {
+        let format_duration = self.format.as_ref().and_then(|f| f.duration.as_deref());
+        stream
+            .duration
+            .as_deref()
+            .or(format_duration)
+            .and_then(|d| d.parse().ok())
+    }
 }
 
 /// ffprobe の出力（JSON）から最初の映像ストリームの情報を取り出す。
@@ -53,6 +73,7 @@ pub fn parse_video_probe(json: &str) -> Result<SourceVideo, ProbeError> {
     Ok(SourceVideo {
         width: stream.width.unwrap_or(0),
         height: stream.height.unwrap_or(0),
+        duration_secs: output.duration_of(stream).unwrap_or(0.0),
         ..Default::default()
     })
 }
@@ -70,5 +91,22 @@ mod tests {
         let video = parse_video_probe(H264_8BIT).unwrap();
 
         assert_eq!((video.width, video.height), (1280, 720));
+    }
+
+    const VP9_10BIT_HDR: &str = include_str!("../tests/fixtures/ffprobe/vp9_10bit_hdr.json");
+
+    #[test]
+    fn 尺はストリームのdurationを使う() {
+        let video = parse_video_probe(H264_8BIT).unwrap();
+
+        assert_eq!(video.duration_secs, 2.0);
+    }
+
+    #[test]
+    fn ストリームにdurationが無ければフォーマットのdurationを使う() {
+        // WebM（Matroska）はストリーム単位の duration を持たない
+        let video = parse_video_probe(VP9_10BIT_HDR).unwrap();
+
+        assert_eq!(video.duration_secs, 2.0);
     }
 }
