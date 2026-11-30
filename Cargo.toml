@@ -22,3 +22,13 @@ version = "6"
 
 [workspace.dependencies.tokio]
 version = "1"
+
+[workspace.dependencies.audio-swapper-core]
+path = "crates/core"
+
+[workspace.dependencies.clap]
+version = "4"
+features = ["derive"]
+
+[workspace.dependencies.indicatif]
+version = "0.18"
