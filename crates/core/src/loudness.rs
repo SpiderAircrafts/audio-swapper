@@ -159,4 +159,17 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
 
         assert_eq!(gain, -4.0);
     }
+
+    #[test]
+    fn ラウドネスとピークの両方が超えていれば下げ幅の大きい方を採る() {
+        assert_eq!(normalization_gain_db(loudness(-10.0, 2.0)), -4.0);
+        assert_eq!(normalization_gain_db(loudness(-13.0, 3.0)), -4.0);
+    }
+
+    #[test]
+    fn 無音なら何もしない() {
+        let gain = normalization_gain_db(loudness(f64::NEG_INFINITY, f64::NEG_INFINITY));
+
+        assert_eq!(gain, 0.0);
+    }
 }
