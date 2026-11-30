@@ -8,6 +8,8 @@ pub struct Format {
     pub acodec: Option<String>,
     pub width: Option<u32>,
     pub height: Option<u32>,
+    /// "SDR" / "HDR10" / "HLG" など
+    pub dynamic_range: Option<String>,
 }
 
 /// 選定結果。
@@ -32,7 +34,7 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
     if let Some(format) = formats
         .iter()
         .filter(|f| f.is_video_only())
-        .max_by_key(|f| f.short_side())
+        .max_by_key(|f| (f.short_side(), f.is_hdr()))
     {
         return Some(SelectedVideo {
             format,
@@ -60,6 +62,11 @@ impl Format {
             (Some(v), None) | (None, Some(v)) => v,
             (None, None) => 0,
         }
+    }
+
+    /// dynamic_range 欠落は SDR とみなす。判別できない映像を HDR 前提の 10bit 処理へ回さないため
+    fn is_hdr(&self) -> bool {
+        matches!(self.dynamic_range.as_deref(), Some(r) if r != "SDR")
     }
 
     fn is_video_only(&self) -> bool {
@@ -222,5 +229,40 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "160");
+    }
+
+    fn with_range(id: &str, dynamic_range: &str) -> Format {
+        Format {
+            dynamic_range: Some(dynamic_range.to_string()),
+            ..video_only(id)
+        }
+    }
+
+    #[test]
+    fn 同じ解像度ならhdrをsdrより優先する() {
+        let formats = vec![with_range("337", "HDR10"), with_range("315", "SDR")];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "337");
+    }
+
+    #[test]
+    fn hdrより解像度を優先する() {
+        let hdr_1440p = Format {
+            width: Some(2560),
+            height: Some(1440),
+            ..with_range("336", "HDR10")
+        };
+        let sdr_2160p = Format {
+            width: Some(3840),
+            height: Some(2160),
+            ..with_range("315", "SDR")
+        };
+        let formats = vec![sdr_2160p, hdr_1440p];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "315");
     }
 }
