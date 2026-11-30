@@ -98,13 +98,16 @@ fn report(bar: &ProgressBar, options: &MuxOptions, event: Event) {
             height,
             vcodec,
             dynamic_range,
-        } => bar.println(format!(
-            "映像: {}x{} {} {}（format {format_id}）",
-            width.map_or("?".to_string(), |w| w.to_string()),
-            height.map_or("?".to_string(), |h| h.to_string()),
-            vcodec.as_deref().unwrap_or("?"),
-            dynamic_range.as_deref().unwrap_or("SDR"),
-        )),
+        } => say(
+            bar,
+            format!(
+                "映像: {}x{} {} {}（format {format_id}）",
+                width.map_or("?".to_string(), |w| w.to_string()),
+                height.map_or("?".to_string(), |h| h.to_string()),
+                vcodec.as_deref().unwrap_or("?"),
+                dynamic_range.as_deref().unwrap_or("SDR"),
+            ),
+        ),
         Event::Downloading => bar.set_message("映像をダウンロード中…"),
         Event::Analyzing => bar.set_message("映像・音声を解析中…"),
         Event::MeasuringLoudness => bar.set_message("音声のラウドネスを測定中…"),
@@ -120,7 +123,19 @@ fn report(bar: &ProgressBar, options: &MuxOptions, event: Event) {
             }
             bar.set_position((fraction * 1000.0) as u64);
         }
-        Event::Warning(warning) => bar.println(format!("警告: {}", describe(&warning, options))),
+        Event::Warning(warning) => say(bar, format!("警告: {}", describe(&warning, options))),
+    }
+}
+
+/// プログレスバーを崩さずに1行表示する。
+///
+/// 端末以外（パイプ・ファイルへのリダイレクト）ではプログレスバーが非表示になり、
+/// `ProgressBar::println` の出力も捨てられるため、直接標準エラー出力へ書く
+fn say(bar: &ProgressBar, message: String) {
+    if bar.is_hidden() {
+        eprintln!("{message}");
+    } else {
+        bar.println(message);
     }
 }
 
