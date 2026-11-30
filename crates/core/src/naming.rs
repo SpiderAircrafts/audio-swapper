@@ -2,10 +2,15 @@
 
 /// 動画タイトルを、Windows / Linux の双方で使えるファイル名（拡張子なし）に変換する。
 pub fn file_stem_from_title(title: &str) -> String {
-    title
+    let replaced: String = title
         .chars()
         .map(|c| if is_forbidden(c) { '_' } else { c })
-        .collect()
+        .collect();
+    // Windows は末尾のピリオド・空白を含むファイル名を扱えない
+    replaced
+        .trim_start()
+        .trim_end_matches(|c: char| c == '.' || c.is_whitespace())
+        .to_string()
 }
 
 /// Windows のファイル名に使えない文字（Linux で使えない `/` と NUL を含む）
@@ -33,5 +38,11 @@ mod tests {
     #[test]
     fn 制御文字はアンダースコアに置き換える() {
         assert_eq!(file_stem_from_title("A\tB\nC"), "A_B_C");
+    }
+
+    #[test]
+    fn 前後の空白と末尾のピリオドを取り除く() {
+        // Windows は末尾のピリオド・空白を含むファイル名を扱えない
+        assert_eq!(file_stem_from_title("  Live ver. . "), "Live ver");
     }
 }
