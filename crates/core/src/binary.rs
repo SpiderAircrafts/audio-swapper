@@ -18,7 +18,7 @@ pub fn default_bin_dir() -> Option<PathBuf> {
     }
 }
 
-/// リリースビルドでの配置先（Windows: `%LOCALAPPDATA%udio-swapperin`、
+/// リリースビルドでの配置先（Windows: `%LOCALAPPDATA%\audio-swapper\bin`、
 /// Linux: `~/.local/share/audio-swapper/bin`）。OS からホームディレクトリ等を取得できなければ `None`。
 pub fn release_bin_dir() -> Option<PathBuf> {
     dirs::data_local_dir().map(|d| d.join(APP_NAME).join("bin"))
