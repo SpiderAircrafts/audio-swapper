@@ -35,12 +35,32 @@ pub struct SourceAudio {
 /// 差し替え用音声が推奨仕様（48kHz / 24bit リニア PCM）から外れていることの警告。
 /// 処理は継続し、結合時に 48kHz / 24bit PCM へ変換する。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum AudioWarning {}
+pub enum AudioWarning {
+    /// 非可逆圧縮（MP3 / AAC 等）。既に失われた音質は変換で戻らない
+    Lossy { codec: String },
+}
 
 /// 音質に影響する推奨仕様との差異を列挙する。
+///
+/// FLAC / AIFF 等の可逆形式は、推奨仕様と同じサンプルレート・ビット深度なら
+/// 変換しても音質が変わらないため警告しない。
 pub fn audio_warnings(audio: &SourceAudio) -> Vec<AudioWarning> {
-    let _ = audio;
-    Vec::new()
+    let mut warnings = Vec::new();
+    if !is_lossless(&audio.codec) {
+        warnings.push(AudioWarning::Lossy {
+            codec: audio.codec.clone(),
+        });
+    }
+    warnings
+}
+
+/// 可逆（無劣化）の音声コーデックか。未知のコーデックは音質を保証できないため非可逆扱いにする
+fn is_lossless(codec: &str) -> bool {
+    codec.starts_with("pcm_")
+        || matches!(
+            codec,
+            "flac" | "alac" | "wavpack" | "tta" | "ape" | "mlp" | "truehd"
+        )
 }
 
 /// ffprobe 出力の解析エラー。
@@ -334,5 +354,26 @@ mod tests {
         let audio = parse_audio_probe(PCM24_48K).unwrap();
 
         assert_eq!(audio_warnings(&audio), vec![]);
+    }
+
+    #[test]
+    fn 非可逆圧縮の音声には警告を出す() {
+        let mp3 =
+            parse_audio_probe(include_str!("../tests/fixtures/ffprobe/mp3_48k.json")).unwrap();
+
+        assert_eq!(
+            audio_warnings(&mp3),
+            vec![AudioWarning::Lossy {
+                codec: "mp3".to_string()
+            }]
+        );
+    }
+
+    #[test]
+    fn 推奨と同じサンプルレートとビット深度の可逆圧縮には警告を出さない() {
+        let flac =
+            parse_audio_probe(include_str!("../tests/fixtures/ffprobe/flac24_48k.json")).unwrap();
+
+        assert_eq!(audio_warnings(&flac), vec![]);
     }
 }
