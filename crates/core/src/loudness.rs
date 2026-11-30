@@ -52,7 +52,7 @@ pub const TARGET_INTEGRATED_LUFS: f64 = -14.0;
 
 /// ノーマライズで音声に掛けるゲイン（dB、0 以下）を求める。
 pub fn normalization_gain_db(measured: Loudness) -> f64 {
-    TARGET_INTEGRATED_LUFS - measured.integrated_lufs
+    (TARGET_INTEGRATED_LUFS - measured.integrated_lufs).min(0.0)
 }
 
 fn parse_db(value: &str) -> Result<f64, LoudnessError> {
@@ -135,5 +135,13 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
         let gain = normalization_gain_db(loudness(-10.0, -20.0));
 
         assert_eq!(gain, -4.0);
+    }
+
+    #[test]
+    fn 小さい音声は持ち上げない() {
+        // YouTube は小さい音声を持ち上げないため、それに合わせて下げる方向のみとする
+        let gain = normalization_gain_db(loudness(-20.0, -5.0));
+
+        assert_eq!(gain, 0.0);
     }
 }
