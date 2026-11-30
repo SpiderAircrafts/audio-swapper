@@ -1,0 +1,2 @@
+# Windows でチェックアウトしても sh スクリプトが CRLF で壊れないよう固定する
+*.sh text eol=lf
