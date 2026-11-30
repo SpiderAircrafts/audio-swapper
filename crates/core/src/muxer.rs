@@ -3,7 +3,6 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::duration::Adjustment;
 use crate::probe::SourceVideo;
 
 /// 利用者が指定する結合オプション。
@@ -110,11 +109,7 @@ pub struct MuxPaths {
 
 /// 映像と音声を結合する ffmpeg の引数（入出力とエンコード設定のみ。ログ・進捗系の
 /// グローバルオプションは実行側で付与する）を組み立てる。
-pub fn build_ffmpeg_args(
-    paths: &MuxPaths,
-    plan: &OutputPlan,
-    adjustment: &Adjustment,
-) -> Vec<OsString> {
+pub fn build_ffmpeg_args(paths: &MuxPaths, plan: &OutputPlan) -> Vec<OsString> {
     let mut args: Vec<OsString> = vec![
         "-i".into(),
         paths.video.clone().into(),
@@ -155,9 +150,8 @@ pub fn build_ffmpeg_args(
         }
     }
     push(&["-c:a", "pcm_s24le", "-ar", "48000"]);
-    if matches!(adjustment, Adjustment::PadAudio { .. }) {
-        push(&["-af", "apad", "-shortest"]);
-    }
+    // 音声を無音で無限に延長したうえで映像の終端で止め、常に映像の長さに揃える
+    push(&["-af", "apad", "-shortest"]);
     args.push(paths.output.clone().into());
     args
 }
@@ -165,7 +159,6 @@ pub fn build_ffmpeg_args(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::duration::Adjustment;
 
     fn source(width: u32, height: u32, bit_depth: u8) -> SourceVideo {
         SourceVideo {
@@ -237,27 +230,23 @@ mod tests {
         ));
     }
 
-    fn args_of(plan: &OutputPlan, adjustment: &Adjustment) -> Vec<String> {
+    fn args_of(plan: &OutputPlan) -> Vec<String> {
         let paths = MuxPaths {
             video: "v.webm".into(),
             audio: "a.wav".into(),
             output: "out.mkv".into(),
         };
-        build_ffmpeg_args(&paths, plan, adjustment)
+        build_ffmpeg_args(&paths, plan)
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect()
     }
 
-    fn keep_audio() -> Adjustment {
-        Adjustment::None
-    }
-
     #[test]
-    fn 無劣化コピーでは映像をコピーし音声を48khz_24bit_pcmにする() {
+    fn 無劣化コピーでは映像をコピーし音声を48khz_24bit_pcmで映像の長さに揃える() {
         let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
 
-        let args = args_of(&plan, &keep_audio());
+        let args = args_of(&plan);
 
         #[rustfmt::skip]
         let expected = [
@@ -265,6 +254,7 @@ mod tests {
             "-map", "0:v:0", "-map", "1:a:0",
             "-c:v", "copy",
             "-c:a", "pcm_s24le", "-ar", "48000",
+            "-af", "apad", "-shortest",
             "out.mkv",
         ];
         assert_eq!(args, expected);
@@ -276,31 +266,22 @@ mod tests {
     }
 
     #[test]
-    fn 映像の方が長ければ無音で補って映像の長さで終える() {
+    fn 音声は常に映像の長さに揃える() {
+        // apad で音声を無音で無限に延長し、-shortest で映像の終端に合わせて止める。
+        // 音声が短ければ無音で補われ、長ければ切り捨てられる
         let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
 
-        let args = args_of(&plan, &Adjustment::PadAudio { secs: 2.0 });
+        let args = args_of(&plan);
 
-        assert!(contains_seq(&args, &["-af", "apad"]));
-        assert!(args.contains(&"-shortest".to_string()));
+        assert!(contains_seq(&args, &["-af", "apad", "-shortest"]));
         assert_eq!(args.last().unwrap(), "out.mkv");
-    }
-
-    #[test]
-    fn 音声の方が長ければ切り詰めない() {
-        let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
-
-        let args = args_of(&plan, &keep_audio());
-
-        assert!(!args.contains(&"-shortest".to_string()));
-        assert!(!args.contains(&"apad".to_string()));
     }
 
     #[test]
     fn dnxhr_hqでは高さ1440へlanczosで拡大し8bit_422で出力する() {
         let plan = plan_output(&source(1920, 1080, 8), &upscale());
 
-        let args = args_of(&plan, &keep_audio());
+        let args = args_of(&plan);
 
         assert!(contains_seq(&args, &["-vf", "scale=-2:1440:flags=lanczos"]));
         assert!(contains_seq(&args, &["-c:v", "dnxhd"]));
@@ -313,7 +294,7 @@ mod tests {
     fn 縦長10bitのdnxhr_hqxでは幅1440へ拡大し10bit_422で出力する() {
         let plan = plan_output(&source(1080, 1920, 10), &upscale());
 
-        let args = args_of(&plan, &keep_audio());
+        let args = args_of(&plan);
 
         assert!(contains_seq(&args, &["-vf", "scale=1440:-2:flags=lanczos"]));
         assert!(contains_seq(&args, &["-profile:v", "dnxhr_hqx"]));
@@ -331,7 +312,7 @@ mod tests {
         };
         let plan = plan_output(&hdr, &upscale());
 
-        let args = args_of(&plan, &keep_audio());
+        let args = args_of(&plan);
 
         assert!(contains_seq(&args, &["-color_primaries", "bt2020"]));
         assert!(contains_seq(&args, &["-color_trc", "smpte2084"]));
@@ -342,7 +323,7 @@ mod tests {
     fn 色情報が不明なら色情報の指定を付けない() {
         let plan = plan_output(&source(1920, 1080, 8), &upscale());
 
-        let args = args_of(&plan, &keep_audio());
+        let args = args_of(&plan);
 
         assert!(!args.iter().any(|a| a.starts_with("-color")));
     }
