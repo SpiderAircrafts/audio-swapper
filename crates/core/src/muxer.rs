@@ -100,7 +100,7 @@ pub fn build_ffmpeg_args(
     plan: &OutputPlan,
     adjustment: &Adjustment,
 ) -> Vec<OsString> {
-    let _ = (plan, adjustment);
+    let _ = plan;
     let mut args: Vec<OsString> = Vec::new();
     args.extend(["-i".into(), paths.video.clone().into()]);
     args.extend(["-i".into(), paths.audio.clone().into()]);
@@ -110,6 +110,11 @@ pub fn build_ffmpeg_args(
     }
     for a in ["-c:a", "pcm_s24le", "-ar", "48000"] {
         args.push(a.into());
+    }
+    if *adjustment == Adjustment::PadAudioToVideo {
+        for a in ["-af", "apad", "-shortest"] {
+            args.push(a.into());
+        }
     }
     args.push(paths.output.clone().into());
     args
@@ -222,5 +227,31 @@ mod tests {
             "out.mkv",
         ];
         assert_eq!(args, expected);
+    }
+
+    /// `args` に `window` が連続して含まれるか
+    fn contains_seq(args: &[String], window: &[&str]) -> bool {
+        args.windows(window.len()).any(|w| w == window)
+    }
+
+    #[test]
+    fn 映像の方が長ければ無音で補って映像の長さで終える() {
+        let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
+
+        let args = args_of(&plan, &Adjustment::PadAudioToVideo);
+
+        assert!(contains_seq(&args, &["-af", "apad"]));
+        assert!(args.contains(&"-shortest".to_string()));
+        assert_eq!(args.last().unwrap(), "out.mkv");
+    }
+
+    #[test]
+    fn 音声の方が長ければ切り詰めない() {
+        let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
+
+        let args = args_of(&plan, &keep_audio());
+
+        assert!(!args.contains(&"-shortest".to_string()));
+        assert!(!args.contains(&"apad".to_string()));
     }
 }
