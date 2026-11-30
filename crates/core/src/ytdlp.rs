@@ -50,7 +50,8 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
     }
     formats
         .iter()
-        .find(|f| f.has_video())
+        .filter(|f| f.has_video())
+        .max_by(|a, b| compare_quality(a, b))
         .map(|format| SelectedVideo {
             format,
             source: StreamSource::Muxed,
@@ -397,5 +398,20 @@ mod tests {
         let selected = select_best_video(&formats).unwrap();
 
         assert_eq!(selected.format.format_id, "high");
+    }
+
+    #[test]
+    fn 一体型にフォールバックする場合も最高品質のものを選ぶ() {
+        let muxed_720p = Format {
+            width: Some(1280),
+            height: Some(720),
+            ..muxed("22")
+        };
+        let formats = vec![muxed("18"), muxed_720p];
+
+        let selected = select_best_video(&formats).unwrap();
+
+        assert_eq!(selected.format.format_id, "22");
+        assert_eq!(selected.source, StreamSource::Muxed);
     }
 }
