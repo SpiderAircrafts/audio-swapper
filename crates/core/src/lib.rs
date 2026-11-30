@@ -3,4 +3,5 @@
 //! 外部バイナリ（yt-dlp / ffmpeg / ffprobe / deno）の制御と、
 //! 映像ストリーム選定・尺補正・結合モード決定を担う。
 
+pub mod duration;
 pub mod ytdlp;
