@@ -49,3 +49,7 @@ version = "0.4"
 
 [workspace.dependencies.lzma-rs]
 version = "0.3"
+
+[workspace.dependencies.base16ct]
+version = "1"
+features = ["alloc"]

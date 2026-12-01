@@ -73,6 +73,7 @@ dependencies = [
 name = "audio-swapper-core"
 version = "0.1.0"
 dependencies = [
+ "base16ct",
  "dirs",
  "lzma-rs",
  "reqwest",
@@ -108,6 +109,12 @@ dependencies = [
  "fs_extra",
  "pkg-config",
 ]
+
+[[package]]
+name = "base16ct"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fd307490d624467aa6f74b0eabb77633d1f758a7b25f12bceb0b22e08d9726f6"
 
 [[package]]
 name = "base64"

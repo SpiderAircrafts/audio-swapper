@@ -206,12 +206,8 @@ fn sha256_file(path: &Path) -> std::io::Result<String> {
         }
         hasher.update(&buf[..n]);
     }
-    Ok(to_hex(&hasher.finalize()))
-}
-
-/// バイト列を小文字の16進文字列にする（sha2 0.11 の出力型は `{:x}` で整形できないため）
-fn to_hex(bytes: &[u8]) -> String {
-    bytes.iter().map(|b| format!("{b:02x}")).collect()
+    // sha2 0.11 の出力型は `{:x}` で整形できないため、同じ RustCrypto の base16ct で16進にする
+    Ok(base16ct::lower::encode_string(&hasher.finalize()))
 }
 
 /// 配置済みのアーカイブ配布物（ffmpeg / deno）の版の記録。
@@ -275,7 +271,7 @@ mod tests {
     impl FakeRemote {
         /// 配布物とそのチェックサムを公開する
         fn publish(&mut self, asset: &Asset, content: Vec<u8>) {
-            let hash = to_hex(&Sha256::digest(&content));
+            let hash = base16ct::lower::encode_string(&Sha256::digest(&content));
             let sums = format!("{hash}  {}\n", asset.file_name);
             self.files.insert(asset.sums_url.clone(), sums.into_bytes());
             self.files.insert(asset.url.clone(), content);
