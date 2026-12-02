@@ -19,3 +19,6 @@ Thumbs.db
 
 # 開発用外部バイナリ（scripts/setup-dev-bin.* で取得）
 /.dev-bin/
+
+# 本体に影響しない小さな試作（結果は README 等で手元に記録）
+/experiments/
