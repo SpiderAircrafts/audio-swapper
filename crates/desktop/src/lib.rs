@@ -2,4 +2,5 @@
 
 pub mod background;
 pub mod convert;
+pub mod local_service;
 pub mod output;

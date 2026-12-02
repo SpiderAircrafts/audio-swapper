@@ -8,6 +8,11 @@ use std::path::{Path, PathBuf};
 
 use chrono::NaiveDateTime;
 
+/// 成果物を置くフォルダ（`temp_dir` は通常 `std::env::temp_dir()`）。
+pub fn output_dir(temp_dir: &Path) -> PathBuf {
+    temp_dir.join("audio-swapper").join("output")
+}
+
 /// `temp_dir`（通常は `std::env::temp_dir()`）配下の出力パス。
 /// 同名の成果物で上書きしないよう、作成時刻を名前に含める
 pub fn timestamped_output(
@@ -17,10 +22,7 @@ pub fn timestamped_output(
     at: NaiveDateTime,
 ) -> PathBuf {
     let timestamp = at.format("%Y%m%d-%H%M%S");
-    temp_dir
-        .join("audio-swapper")
-        .join("output")
-        .join(format!("{stem}_{timestamp}.{extension}"))
+    output_dir(temp_dir).join(format!("{stem}_{timestamp}.{extension}"))
 }
 
 #[cfg(test)]
