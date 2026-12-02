@@ -11,3 +11,7 @@ publish.workspace = true
 audio-swapper-core.workspace = true
 audio-swapper-service.workspace = true
 chrono.workspace = true
+tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }

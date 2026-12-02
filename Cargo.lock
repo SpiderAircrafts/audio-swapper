@@ -103,6 +103,7 @@ dependencies = [
  "audio-swapper-core",
  "audio-swapper-service",
  "chrono",
+ "tokio",
 ]
 
 [[package]]
