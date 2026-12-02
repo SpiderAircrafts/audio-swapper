@@ -1,0 +1,125 @@
+//! core の通知・結果を service の型へ変換する。
+
+use audio_swapper_core::pipeline::{Event, Warning};
+use audio_swapper_core::probe::AudioWarning;
+use audio_swapper_service::{JobEvent, JobWarning, VideoSummary};
+
+/// 処理の進行状況を変換する。`normalize` は浮動小数点 PCM の警告の文面を決めるのに使う
+pub fn job_event(event: Event, normalize: bool) -> JobEvent {
+    match event {
+        Event::FetchingInfo => JobEvent::FetchingInfo,
+        Event::VideoSelected {
+            width,
+            height,
+            vcodec,
+            dynamic_range,
+            ..
+        } => JobEvent::VideoSelected(VideoSummary {
+            width,
+            height,
+            codec: vcodec,
+            dynamic_range,
+        }),
+        Event::Downloading => JobEvent::Downloading,
+        Event::Analyzing => JobEvent::Analyzing,
+        Event::MeasuringLoudness => JobEvent::MeasuringLoudness,
+        Event::Muxing { fraction } => JobEvent::Muxing { fraction },
+        Event::Warning(warning) => JobEvent::Warning(job_warning(warning, normalize)),
+    }
+}
+
+fn job_warning(warning: Warning, normalize: bool) -> JobWarning {
+    match warning {
+        Warning::MuxedFallback => JobWarning::MuxedFallback,
+        Warning::Audio(AudioWarning::Lossy { codec }) => JobWarning::LossyAudio { codec },
+        Warning::Audio(AudioWarning::SampleRate { actual }) => JobWarning::SampleRate { actual },
+        Warning::Audio(AudioWarning::BitDepth { actual }) => JobWarning::BitDepth { actual },
+        Warning::Audio(AudioWarning::FloatSamples) => JobWarning::FloatSamples {
+            normalized: normalize,
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn 処理の進行状況をjob_eventへ変換する() {
+        assert_eq!(job_event(Event::FetchingInfo, true), JobEvent::FetchingInfo);
+        assert_eq!(job_event(Event::Downloading, true), JobEvent::Downloading);
+        assert_eq!(job_event(Event::Analyzing, true), JobEvent::Analyzing);
+        assert_eq!(
+            job_event(Event::MeasuringLoudness, true),
+            JobEvent::MeasuringLoudness
+        );
+        assert_eq!(
+            job_event(Event::Muxing { fraction: 0.5 }, true),
+            JobEvent::Muxing { fraction: 0.5 }
+        );
+    }
+
+    #[test]
+    fn 選ばれた映像の情報を表示用の概要へ変換する() {
+        let event = Event::VideoSelected {
+            format_id: "701".into(),
+            width: Some(3840),
+            height: Some(2160),
+            vcodec: Some("av01.0.13M.10".into()),
+            dynamic_range: Some("HDR10".into()),
+        };
+
+        assert_eq!(
+            job_event(event, true),
+            JobEvent::VideoSelected(VideoSummary {
+                width: Some(3840),
+                height: Some(2160),
+                codec: Some("av01.0.13M.10".into()),
+                dynamic_range: Some("HDR10".into()),
+            })
+        );
+    }
+
+    #[test]
+    fn 警告を利用者向けの警告へ変換する() {
+        let cases = [
+            (Warning::MuxedFallback, JobWarning::MuxedFallback),
+            (
+                Warning::Audio(AudioWarning::Lossy {
+                    codec: "mp3".into(),
+                }),
+                JobWarning::LossyAudio {
+                    codec: "mp3".into(),
+                },
+            ),
+            (
+                Warning::Audio(AudioWarning::SampleRate { actual: 44100 }),
+                JobWarning::SampleRate { actual: 44100 },
+            ),
+            (
+                Warning::Audio(AudioWarning::BitDepth { actual: 16 }),
+                JobWarning::BitDepth { actual: 16 },
+            ),
+        ];
+        for (warning, expected) in cases {
+            assert_eq!(
+                job_event(Event::Warning(warning), true),
+                JobEvent::Warning(expected)
+            );
+        }
+    }
+
+    #[test]
+    fn 浮動小数点pcmの警告にはノーマライズしたかどうかを含める() {
+        let float = || Event::Warning(Warning::Audio(AudioWarning::FloatSamples));
+
+        assert_eq!(
+            job_event(float(), true),
+            JobEvent::Warning(JobWarning::FloatSamples { normalized: true })
+        );
+        assert_eq!(
+            job_event(float(), false),
+            JobEvent::Warning(JobWarning::FloatSamples { normalized: false })
+        );
+    }
+}
