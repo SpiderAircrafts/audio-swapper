@@ -88,6 +88,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "audio-swapper-service"
+version = "0.1.0"
+
+[[package]]
 name = "aws-lc-rs"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"

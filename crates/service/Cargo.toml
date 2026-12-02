@@ -1,0 +1,11 @@
+[package]
+name = "audio-swapper-service"
+description = "audio-swapper の UI と実行環境（同一プロセス / HTTP 越し）の境界となるトレイトと型"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+# UI（Slint）や実行環境（tokio 等）に依存させない。将来の Web 版（WASM）からも使うため
+[dependencies]
