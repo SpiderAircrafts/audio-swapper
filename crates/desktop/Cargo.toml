@@ -1,0 +1,13 @@
+[package]
+name = "audio-swapper-desktop"
+description = "audio-swapper のデスクトップ版（Windows ネイティブ）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+audio-swapper-core.workspace = true
+audio-swapper-service.workspace = true
+chrono.workspace = true

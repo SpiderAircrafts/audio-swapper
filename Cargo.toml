@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/service", "crates/cli"]
+members = ["crates/core", "crates/service", "crates/desktop", "crates/cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -53,3 +53,11 @@ version = "0.3"
 [workspace.dependencies.base16ct]
 version = "1"
 features = ["alloc"]
+
+[workspace.dependencies.audio-swapper-service]
+path = "crates/service"
+
+[workspace.dependencies.chrono]
+version = "0.4"
+default-features = false
+features = ["clock"]
