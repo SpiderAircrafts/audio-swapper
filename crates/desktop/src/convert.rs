@@ -1,8 +1,9 @@
 //! core の通知・結果を service の型へ変換する。
 
+use audio_swapper_core::install::update::{EnsureReport, InstallEvent};
 use audio_swapper_core::pipeline::{Event, Warning};
 use audio_swapper_core::probe::AudioWarning;
-use audio_swapper_service::{JobEvent, JobWarning, VideoSummary};
+use audio_swapper_service::{JobEvent, JobWarning, ToolsEvent, ToolsReport, VideoSummary};
 
 /// 処理の進行状況を変換する。`normalize` は浮動小数点 PCM の警告の文面を決めるのに使う
 pub fn job_event(event: Event, normalize: bool) -> JobEvent {
@@ -40,9 +41,28 @@ fn job_warning(warning: Warning, normalize: bool) -> JobWarning {
     }
 }
 
+/// 外部ツールの用意・更新の進行状況を変換する。
+pub fn tools_event(event: InstallEvent) -> ToolsEvent {
+    match event {
+        InstallEvent::Checking => ToolsEvent::Checking,
+        InstallEvent::Downloading(package) => ToolsEvent::Downloading {
+            name: package.to_string(),
+        },
+    }
+}
+
+/// 外部ツールの用意・更新の結果を変換する。
+pub fn tools_report(report: EnsureReport) -> ToolsReport {
+    ToolsReport {
+        updated: report.installed.iter().map(ToString::to_string).collect(),
+        check_failed: report.check_failed,
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use audio_swapper_core::install::Package;
 
     #[test]
     fn 処理の進行状況をjob_eventへ変換する() {
@@ -120,6 +140,29 @@ mod tests {
         assert_eq!(
             job_event(float(), false),
             JobEvent::Warning(JobWarning::FloatSamples { normalized: false })
+        );
+    }
+
+    #[test]
+    fn 外部ツールの進行状況と結果を変換する() {
+        assert_eq!(tools_event(InstallEvent::Checking), ToolsEvent::Checking);
+        assert_eq!(
+            tools_event(InstallEvent::Downloading(Package::Ffmpeg)),
+            ToolsEvent::Downloading {
+                name: "ffmpeg".into()
+            }
+        );
+
+        let report = EnsureReport {
+            installed: vec![Package::YtDlp, Package::Deno],
+            check_failed: Some("オフライン".into()),
+        };
+        assert_eq!(
+            tools_report(report),
+            ToolsReport {
+                updated: vec!["yt-dlp".into(), "deno".into()],
+                check_failed: Some("オフライン".into()),
+            }
         );
     }
 }
