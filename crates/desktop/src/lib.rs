@@ -7,4 +7,5 @@ pub mod fake;
 pub mod local_service;
 pub mod output;
 pub mod platform;
+pub mod preview;
 pub mod window;
