@@ -51,7 +51,7 @@ component ProgressScreen inherits ScreenCard {
             text: root.heading;
             color: Theme.text;
             font-family: Theme.title-font;
-            font-weight: 600;
+            font-weight: Theme.title-weight;
             font-size: Theme.heading-size;
             horizontal-alignment: center;
         }
@@ -119,9 +119,13 @@ export component InputScreen inherits ScreenCard {
         y: Theme.top-area;
         width: root.width - Theme.side-padding * 2;
         height: root.height - Theme.top-area - Theme.bottom-area;
-        spacing: 24px;
+        spacing: 0px;
 
-        // URL
+        // URL（高さの4割。中身は上に寄せる）
+        VerticalLayout {
+            vertical-stretch: 4;
+            alignment: start;
+            padding-top: 8px;
         HorizontalLayout {
             spacing: 24px;
             HorizontalLayout {
@@ -168,7 +172,7 @@ export component InputScreen inherits ScreenCard {
                             background: url-input.has-focus ? Theme.accent-url : Theme.border;
                         }
                     }
-                    if root.url-text != "": PillButton { text: "✕"; clicked => { root.last-length = 0; root.url-cleared(); } }
+                    if root.url-text != "": PillButton { icon: 1; clicked => { root.last-length = 0; root.url-cleared(); } }
                     if root.url-text != "": PillButton { text: "確定"; clicked => { root.url-confirmed(root.url-text); } }
                     PillButton { text: "貼付"; clicked => { root.paste-requested(); } }
                 }
@@ -211,9 +215,15 @@ export component InputScreen inherits ScreenCard {
             }
         }
 
+        }
+
         Rectangle { height: 1px; background: Theme.divider; }
 
-        // 音源
+        // 音源（高さの4割）
+        VerticalLayout {
+            vertical-stretch: 4;
+            alignment: start;
+            padding-top: 24px;
         HorizontalLayout {
             spacing: 24px;
             HorizontalLayout {
@@ -271,16 +281,22 @@ export component InputScreen inherits ScreenCard {
                         HorizontalLayout {
                             spacing: 6px;
                             PillButton { text: "変更"; clicked => { root.choose-audio(); } }
-                            PillButton { text: "✕"; clicked => { root.audio-cleared(); } }
+                            PillButton { icon: 1; clicked => { root.audio-cleared(); } }
                         }
                     }
                 }
             }
         }
 
+        }
+
         Rectangle { height: 1px; background: Theme.divider; }
 
-        // オプション
+        // オプション（高さの2割）
+        VerticalLayout {
+            vertical-stretch: 2;
+            alignment: start;
+            padding-top: 24px;
         HorizontalLayout {
             spacing: 24px;
             Rectangle { width: 96px; }
@@ -295,7 +311,7 @@ export component InputScreen inherits ScreenCard {
                 }
             }
         }
-        Rectangle { }
+        }
     }
 }
 
@@ -308,7 +324,7 @@ export component CreatingScreen inherits ProgressScreen {
     Rectangle {
         x: root.width - self.width - 20px;
         y: 60px;
-        width: cancel-text.preferred-width + 28px;
+        width: cancel-row.preferred-width + 28px;
         height: 32px;
         border-radius: 8px;
         background: cancel-touch.has-hover ? Theme.close-hover : #00000099;
@@ -316,12 +332,25 @@ export component CreatingScreen inherits ProgressScreen {
         border-color: #ffffff33;
         opacity: hover.has-hover || cancel-touch.has-hover ? 1 : 0;
         animate opacity { duration: 150ms; }
-        cancel-text := Text {
-            text: "✕ キャンセル";
-            color: Theme.text;
-            font-size: Theme.small-size;
-            horizontal-alignment: center;
-            vertical-alignment: center;
+        cancel-row := HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            Path {
+                y: 11px;
+                width: 10px;
+                height: 10px;
+                viewbox-width: 10;
+                viewbox-height: 10;
+                stroke: Theme.text;
+                stroke-width: 1.4px;
+                commands: "M 1 1 L 9 9 M 9 1 L 1 9";
+            }
+            Text {
+                text: "キャンセル";
+                color: Theme.text;
+                font-size: Theme.small-size;
+                vertical-alignment: center;
+            }
         }
         cancel-touch := TouchArea { clicked => { root.cancel(); } }
     }
@@ -364,7 +393,7 @@ export component DoneScreen inherits ScreenCard {
             text: "合成完了";
             color: Theme.text;
             font-family: Theme.title-font;
-            font-weight: 600;
+            font-weight: Theme.title-weight;
             font-size: Theme.heading-size;
             horizontal-alignment: center;
         }
@@ -417,7 +446,7 @@ export component DoneScreen inherits ScreenCard {
         }
         HorizontalLayout {
             alignment: center;
-            PillButton { text: "＋ 新しく作る"; clicked => { root.new-job(); } }
+            PillButton { icon: 2; text: "新しく作る"; clicked => { root.new-job(); } }
         }
     }
 }

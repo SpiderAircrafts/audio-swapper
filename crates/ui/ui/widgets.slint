@@ -29,25 +29,40 @@ export component WindowButton inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
-// 小さな文字ボタン（貼付・変更 など）
+// 小さな文字ボタン（貼付・変更 など）。記号はフォントに依存しないよう図形で描く
+// icon: 0=なし 1=閉じる（×） 2=追加（＋）
 export component PillButton inherits Rectangle {
     in property <string> text;
+    in property <int> icon;
     in property <bool> enabled: true;
     callback clicked;
 
     height: 30px;
-    min-width: label.preferred-width + 24px;
+    min-width: row.preferred-width + 24px;
     border-radius: 8px;
     border-width: 1px;
     border-color: Theme.border;
     background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : Theme.surface-raised;
     opacity: enabled ? 1 : 0.4;
-    label := Text {
-        text: root.text;
-        color: Theme.text;
-        font-size: Theme.small-size;
-        horizontal-alignment: center;
-        vertical-alignment: center;
+    row := HorizontalLayout {
+        alignment: center;
+        spacing: 6px;
+        if root.icon != 0: Path {
+            y: (root.height - 10px) / 2;
+            width: 10px;
+            height: 10px;
+            viewbox-width: 10;
+            viewbox-height: 10;
+            stroke: Theme.text;
+            stroke-width: 1.4px;
+            commands: root.icon == 1 ? "M 1 1 L 9 9 M 9 1 L 1 9" : "M 5 0.5 L 5 9.5 M 0.5 5 L 9.5 5";
+        }
+        if root.text != "": Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+        }
     }
     touch := TouchArea {
         enabled: root.enabled;
@@ -93,8 +108,9 @@ export component NextArrow inherits Rectangle {
     width: 64px;
     height: 40px;
     opacity: hidden ? 0 : active ? 1 : 0;
-    animate opacity { duration: 220ms; }
-    animate depth { duration: 420ms; easing: ease-out-back; }
+    // 現れるときは、消えるときの半分の時間で素早く出す
+    animate opacity { duration: root.active && !root.hidden ? 110ms : 220ms; }
+    animate depth { duration: root.active ? 210ms : 420ms; easing: ease-out-back; }
     Rectangle {
         border-radius: 12px;
         background: touch.has-hover && active ? Theme.control-hover : transparent;
