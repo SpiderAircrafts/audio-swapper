@@ -37,6 +37,13 @@ pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path
         format_id.into(),
         "-o".into(),
         output_template(out_dir).into(),
+        // 進捗を1行ずつ、目印付きの固定書式で出力させる（parse_download_progress で読む）
+        "--newline".into(),
+        "--progress-template".into(),
+        format!(
+            "download:{PROGRESS_MARKER} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"
+        )
+        .into(),
         url.into(),
     ]);
     args
@@ -594,7 +601,7 @@ mod tests {
     }
 
     #[test]
-    fn 映像のダウンロードでは選んだフォーマットを指定先に保存する() {
+    fn 映像のダウンロードでは選んだフォーマットを指定先に保存し進捗を出力させる() {
         let tools = Toolset::new("bin");
         let out_dir = std::path::Path::new("work");
 
@@ -610,6 +617,10 @@ mod tests {
             "--no-playlist",
             "-f", "701",
             "-o", template.as_str(),
+            // 進捗を1行ずつ、目印付きの固定書式で出力させる
+            "--newline",
+            "--progress-template",
+            "download:AUDIOSWAPPER_PROGRESS %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s",
             URL,
         ];
         assert_eq!(args, expected);
