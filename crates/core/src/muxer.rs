@@ -165,6 +165,9 @@ pub fn build_ffmpeg_args(paths: &MuxPaths, plan: &OutputPlan) -> Vec<OsString> {
 
     // 映像・音声一体型ストリームへフォールバックした場合でも、元の音声は使わない
     push(&["-map", "0:v:0", "-map", "1:a:0"]);
+    // 入力の印がそのまま引き継がれると、WAV の音声には既定の印が無いため、音声だけが既定で
+    // ないトラックになる（プレーヤーが自動で選ばないことがある）。どちらも既定にする
+    push(&["-disposition:v:0", "default", "-disposition:a:0", "default"]);
     match &plan.video {
         VideoEncoding::Copy => push(&["-c:v", "copy"]),
         VideoEncoding::Dnxhr {
@@ -194,7 +197,26 @@ pub fn build_ffmpeg_args(paths: &MuxPaths, plan: &OutputPlan) -> Vec<OsString> {
             }
         }
     }
-    push(&["-c:a", "pcm_s24le", "-ar", "48000"]);
+    match &plan.video {
+        // MKV の中の PCM 音声は Windows 標準のメディアプレーヤーで鳴らないため、劣化しない
+        // 圧縮の FLAC にする（復号した音は 24bit PCM と1ビットも違わない）。ffmpeg の版に
+        // よって 32bit で書き出されないよう、24bit を明示する。音源をずらすと最初の区切りが
+        // 1標本になり、それを区切りの大きさにされると FLAC の下限（16）を下回って失敗するため、
+        // 区切りの大きさ（48kHz で標準の 4608）も明示する
+        VideoEncoding::Copy => push(&[
+            "-c:a",
+            "flac",
+            "-sample_fmt",
+            "s32",
+            "-bits_per_raw_sample",
+            "24",
+            "-frame_size",
+            "4608",
+        ]),
+        // MOV と PCM の組み合わせは業務用でも標準的なため、PCM のままにする
+        VideoEncoding::Dnxhr { .. } => push(&["-c:a", "pcm_s24le"]),
+    }
+    push(&["-ar", "48000"]);
     // -shortest を使わないのは、映像の書き出し終了で止めるため無劣化コピー時に
     // 音声が数十ミリ秒短くなるから。映像の長さを明示して正確に揃える
     let d = plan.duration_secs;
@@ -301,7 +323,12 @@ mod tests {
     }
 
     #[test]
-    fn 無劣化コピーでは映像をコピーし音声を48khz_24bit_pcmで映像の長さに揃える() {
+    fn 無劣化コピーでは映像をコピーし音声を48khz_24bitのflacで映像の長さに揃える() {
+        // MKV の中の PCM 音声は Windows 標準のメディアプレーヤーで鳴らないため、劣化しない
+        // 圧縮の FLAC にする（復号した音は 24bit PCM と1ビットも違わない）。ffmpeg の版に
+        // よって 32bit で書き出されないよう、24bit を明示する。音源をずらすと最初の区切りが
+        // 1標本になり、それを区切りの大きさにされると FLAC の下限（16）を下回って失敗するため、
+        // 区切りの大きさ（48kHz で標準の 4608）も明示する
         let plan = plan_output(&source(2560, 1440, 8), &MuxOptions::default());
 
         let args = args_of(&plan);
@@ -310,12 +337,41 @@ mod tests {
         let expected = [
             "-i", "v.webm", "-i", "a.wav",
             "-map", "0:v:0", "-map", "1:a:0",
+            "-disposition:v:0", "default", "-disposition:a:0", "default",
             "-c:v", "copy",
-            "-c:a", "pcm_s24le", "-ar", "48000",
+            "-c:a", "flac", "-sample_fmt", "s32", "-bits_per_raw_sample", "24", "-frame_size", "4608",
+            "-ar", "48000",
             "-af", "atrim=end=10,apad=whole_dur=10",
             "out.mkv",
         ];
         assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn アップスケールでは音声を48khz_24bitのpcmのままmovに入れる() {
+        // MOV と PCM の組み合わせは業務用でも標準的なため変えない
+        let plan = plan_output(&source(1920, 1080, 8), &upscale());
+
+        let args = args_of(&plan);
+
+        assert!(
+            contains_seq(&args, &["-c:a", "pcm_s24le", "-ar", "48000"]),
+            "{args:?}"
+        );
+    }
+
+    #[test]
+    fn 映像と音声のどちらも既定のトラックにする() {
+        // 入力の印がそのまま引き継がれると、WAV の音声には既定の印が無いため、音声だけが
+        // 既定でないトラックになる（プレーヤーが自動で選ばないことがある）
+        let plan = plan_output(&source(1920, 1080, 8), &upscale());
+
+        let args = args_of(&plan);
+
+        assert!(contains_seq(
+            &args,
+            &["-disposition:v:0", "default", "-disposition:a:0", "default"]
+        ));
     }
 
     /// `args` に `window` が連続して含まれるか

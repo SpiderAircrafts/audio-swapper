@@ -134,6 +134,27 @@ async fn 実際のffmpegで無劣化結合し音声を映像の長さちょう�
     assert_eq!(stream_end_secs(&tools, &paths.output, "v"), 2.0);
     assert_eq!(stream_end_secs(&tools, &paths.output, "a"), 2.0);
     assert!(events.last().unwrap().finished, "{events:?}");
+    // 音声は 24bit の FLAC（Windows 標準のメディアプレーヤーでも鳴る）で、映像も音声も既定のトラック
+    assert_eq!(
+        stream_props(&tools, &paths.output, "a"),
+        "codec_name=flac|bits_per_raw_sample=24|disposition:default=1"
+    );
+    assert!(stream_props(&tools, &paths.output, "v").ends_with("disposition:default=1"));
+}
+
+/// 最初の `stream`（"v" / "a"）の形式・ビット深度・既定のトラックかを、ffprobe の書式で返す
+fn stream_props(tools: &Toolset, file: &Path, stream: &str) -> String {
+    let output = Command::new(tools.path(Tool::Ffprobe))
+        .args(["-v", "error", "-select_streams", &format!("{stream}:0")])
+        .args([
+            "-show_entries",
+            "stream=codec_name,bits_per_raw_sample:stream_disposition=default",
+        ])
+        .args(["-of", "compact=p=0"])
+        .arg(file)
+        .output()
+        .unwrap();
+    String::from_utf8(output.stdout).unwrap().trim().to_string()
 }
 
 #[tokio::test]
