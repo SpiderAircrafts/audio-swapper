@@ -4,6 +4,8 @@
 //! 立つようにする。音源が別の曲・別の演奏・キー違いなどで一致する位置を決めきれない
 //! 場合は、誤った位置へ動かさないよう提案しない。
 
+pub mod features;
+
 use std::ops::{Range, RangeInclusive};
 
 use rustfft::FftPlanner;
