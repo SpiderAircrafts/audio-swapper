@@ -79,8 +79,11 @@ export component PillButton inherits Rectangle {
 // 角丸四角のトラックと白い四角いつまみのトグルスイッチ（ON で青、つまみが右）
 export component ToggleSwitch inherits Rectangle {
     in-out property <bool> checked;
+    // 切り替えられないときは薄く表示する
+    in property <bool> enabled: true;
     callback toggled(bool);
 
+    opacity: root.enabled ? 1 : 0.4;
     width: 48px;
     height: 26px;
     border-radius: 6px;
@@ -96,6 +99,49 @@ export component ToggleSwitch inherits Rectangle {
         animate x { duration: 150ms; easing: ease-out-quart; }
     }
     TouchArea {
+        enabled: root.enabled;
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// トグルスイッチと名前（あれば説明も）を並べた部品。名前を押しても切り替わる。
+// 画面ごとの切り替え（アップスケール・ノーマライズなど）はすべてこれを使い、見た目をそろえる
+export component LabeledToggle inherits Rectangle {
+    in property <string> text;
+    // 名前の下に小さく出す説明（無ければ出さない）
+    in property <string> description;
+    in-out property <bool> checked;
+    in property <bool> enabled: true;
+    callback toggled(bool);
+
+    min-width: row.preferred-width;
+    min-height: row.preferred-height;
+    row := HorizontalLayout {
+        spacing: 12px;
+        VerticalLayout {
+            alignment: center;
+            ToggleSwitch {
+                checked: root.checked;
+                enabled: root.enabled;
+            }
+        }
+        VerticalLayout {
+            alignment: center;
+            opacity: root.enabled ? 1 : 0.4;
+            Text { text: root.text; color: Theme.text; font-size: Theme.body-size; }
+            if root.description != "": Text {
+                text: root.description;
+                color: Theme.text-faint;
+                font-size: Theme.small-size;
+            }
+        }
+    }
+    // スイッチと名前のどちらを押しても切り替える（スイッチより手前に置く）
+    TouchArea {
+        enabled: root.enabled;
         clicked => {
             root.checked = !root.checked;
             root.toggled(root.checked);
@@ -150,56 +196,6 @@ export component MixSlider inherits Rectangle {
             root.value = clamp((self.mouse-x - root.knob / 2) / (root.width - root.knob), 0, 1);
         }
         double-clicked => { root.value = 0.5; }
-    }
-}
-
-// チェックボックス（角丸四角の枠。ON で青く塗り、白いチェックを描く）。文字を押しても切り替わる
-export component CheckBox inherits Rectangle {
-    in property <string> text;
-    in-out property <bool> checked;
-    // 押せないときは薄く表示し、切り替えられないようにする
-    in property <bool> enabled: true;
-    callback toggled(bool);
-
-    height: 34px;
-    min-width: row.preferred-width;
-    opacity: root.enabled ? 1 : 0.4;
-    row := HorizontalLayout {
-        spacing: 8px;
-        VerticalLayout {
-            alignment: center;
-            Rectangle {
-                width: 18px;
-                height: 18px;
-                border-radius: 4px;
-                border-width: root.checked ? 0 : 1.5px;
-                border-color: touch.has-hover ? Theme.text : Theme.text-dim;
-                background: root.checked ? Theme.toggle-on : transparent;
-                animate background { duration: 120ms; }
-                if root.checked: Path {
-                    width: 12px;
-                    height: 12px;
-                    viewbox-width: 16;
-                    viewbox-height: 16;
-                    stroke: Theme.toggle-knob;
-                    stroke-width: 2px;
-                    commands: "M 3 8.5 L 6.5 12 L 13 4.5";
-                }
-            }
-        }
-        Text {
-            text: root.text;
-            color: Theme.text;
-            font-size: Theme.body-size;
-            vertical-alignment: center;
-        }
-    }
-    touch := TouchArea {
-        enabled: root.enabled;
-        clicked => {
-            root.checked = !root.checked;
-            root.toggled(root.checked);
-        }
     }
 }
 

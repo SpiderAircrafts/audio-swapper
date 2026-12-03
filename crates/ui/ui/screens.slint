@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, ToggleSwitch, ProgressBackdrop, Wave } from "widgets.slint";
+import { PillButton, LabeledToggle, ProgressBackdrop, Wave } from "widgets.slint";
 
 // 画面1枚分のカード。上部にタイトル、その下にコンテンツを置く
 export component ScreenCard inherits Rectangle {
@@ -400,16 +400,14 @@ export component InputScreen inherits ScreenCard {
             spacing: root.label-gap;
             Rectangle { width: 96px; }
             HorizontalLayout {
-                spacing: 12px;
                 alignment: start;
                 VerticalLayout {
                     alignment: center;
-                    ToggleSwitch { checked <=> root.upscale; }
-                }
-                VerticalLayout {
-                    alignment: center;
-                    Text { text: @tr("input.upscale.label"); color: Theme.text; font-size: Theme.body-size; }
-                    Text { text: @tr("input.upscale.description"); color: Theme.text-faint; font-size: Theme.small-size; }
+                    LabeledToggle {
+                        text: @tr("input.upscale.label");
+                        description: @tr("input.upscale.description");
+                        checked <=> root.upscale;
+                    }
                 }
             }
         }

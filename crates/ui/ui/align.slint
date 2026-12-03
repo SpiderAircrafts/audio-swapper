@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, CheckBox, Wave, MixSlider } from "widgets.slint";
+import { PillButton, LabeledToggle, Wave, MixSlider } from "widgets.slint";
 import { ScreenCard } from "screens.slint";
 import { Format } from "format.slint";
 
@@ -204,7 +204,7 @@ export component AlignScreen inherits ScreenCard {
             font-size: Theme.small-size;
             vertical-alignment: center;
         }
-        CheckBox {
+        LabeledToggle {
             horizontal-stretch: 0;
             text: @tr("align.preview.split");
             checked <=> root.preview-split;
@@ -400,7 +400,7 @@ export component AlignScreen inherits ScreenCard {
             }
         }
         Rectangle { horizontal-stretch: 1; }
-        CheckBox {
+        LabeledToggle {
             horizontal-stretch: 0;
             text: @tr("align.normalize");
             checked <=> root.normalize;
