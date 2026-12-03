@@ -357,3 +357,26 @@ async fn 実際のffmpegで48khz以外の音源も出力の1標本単位でず�
     assert_eq!(later, base + 1);
     assert_eq!(earlier, base - 10);
 }
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで音声をモノラル_指定のサンプルレートの標本の列に復号できる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    // 1秒目（48000標本目）にだけクリックがある、2秒の 48kHz 音源
+    let audio = click_audio(&tools, dir.path(), 48_000, 48_000);
+    let runner = Runner::new(tools.clone());
+
+    let samples = runner.decode_mono(&audio, 8_000).await.unwrap();
+
+    // 2秒 × 8000Hz
+    assert_eq!(samples.len(), 16_000);
+    // クリックは 8kHz でも1秒目（8000標本目）の付近に残る
+    let peak = samples
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.abs().total_cmp(&b.1.abs()))
+        .unwrap()
+        .0;
+    assert!((7_995..=8_005).contains(&peak), "{peak}");
+}

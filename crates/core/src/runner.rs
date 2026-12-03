@@ -17,6 +17,7 @@ use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
 use crate::thumbnail::thumbnail_args;
+use crate::waveform::{decode_args, samples_from_f32le};
 use crate::ytdlp::{
     DownloadProgress, VideoInfo, download_args, find_downloaded_file, info_args,
     parse_download_progress, parse_video_info,
@@ -92,6 +93,14 @@ impl Runner {
         ));
         let output = self.run(Tool::Ffmpeg, args).await?;
         Ok(parse_loudnorm_output(&output.stderr)?)
+    }
+
+    /// 音声をモノラル・`sample_rate` の標本の列に復号する（波形の表示や位置合わせ用）。
+    pub async fn decode_mono(&self, audio: &Path, sample_rate: u32) -> Result<Vec<f32>, Error> {
+        let output = self
+            .run_raw(Tool::Ffmpeg, decode_args(audio, sample_rate))
+            .await?;
+        Ok(samples_from_f32le(&output.stdout))
     }
 
     /// `video` の `at_secs` 秒の1コマをサムネイル画像として `dest` へ書き出す。
@@ -188,6 +197,19 @@ impl Runner {
     }
 
     async fn run(&self, tool: Tool, args: Vec<OsString>) -> Result<Output, Error> {
+        let output = self.run_raw(tool, args).await?;
+        Ok(Output {
+            stdout: String::from_utf8_lossy(&output.stdout).into_owned(),
+            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
+        })
+    }
+
+    /// 標準出力を加工せずに受け取る（復号した音声などのバイナリ用）。
+    async fn run_raw(
+        &self,
+        tool: Tool,
+        args: Vec<OsString>,
+    ) -> Result<std::process::Output, Error> {
         let output = self
             .command(tool)
             .args(args)
@@ -195,16 +217,14 @@ impl Runner {
             .output()
             .await
             .map_err(|source| Error::Spawn { tool, source })?;
-        let stdout = String::from_utf8_lossy(&output.stdout).into_owned();
-        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
         if !output.status.success() {
             return Err(Error::Failed {
                 tool,
                 status: output.status,
-                stderr,
+                stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
             });
         }
-        Ok(Output { stdout, stderr })
+        Ok(output)
     }
 
     fn command(&self, tool: Tool) -> Command {

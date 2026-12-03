@@ -1,5 +1,28 @@
 //! 波形の表示用データ（区間ごとの振幅の最大値）を求める。
 
+use std::ffi::OsString;
+use std::path::Path;
+
+/// 音声をモノラル・`sample_rate` の 32bit 浮動小数点で標準出力へ復号する ffmpeg の引数。
+/// 映像・音声一体型のファイルでも最初の音声だけを使う
+pub fn decode_args(audio: &Path, sample_rate: u32) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-i".into(), audio.into()];
+    args.extend(
+        ["-map", "0:a:0", "-ac", "1", "-ar"]
+            .into_iter()
+            .map(OsString::from),
+    );
+    args.push(sample_rate.to_string().into());
+    args.extend(["-f", "f32le", "-"].into_iter().map(OsString::from));
+    args
+}
+
+/// [`decode_args`] で復号した出力（32bit 浮動小数点・リトルエンディアン）を標本の列として読む
+pub fn samples_from_f32le(bytes: &[u8]) -> Vec<f32> {
+    let (frames, _) = bytes.as_chunks::<4>();
+    frames.iter().map(|&b| f32::from_le_bytes(b)).collect()
+}
+
 /// `samples_per_peak` 標本ごとの区間に分け、区間ごとに振幅の絶対値の最大を求める。
 /// 末尾の端数の区間も1区間として含める
 pub fn peaks(samples: &[f32], samples_per_peak: usize) -> Vec<f32> {
@@ -31,5 +54,32 @@ mod tests {
     #[test]
     fn 音声が無ければ空() {
         assert_eq!(peaks(&[], 3), Vec::<f32>::new());
+    }
+
+    #[test]
+    fn 音声をモノラル_指定のサンプルレートの浮動小数点で標準出力へ復号する() {
+        let args: Vec<String> = decode_args(Path::new("a.webm"), 8_000)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+
+        #[rustfmt::skip]
+        let expected = [
+            "-v", "error",
+            "-i", "a.webm",
+            "-map", "0:a:0", "-ac", "1", "-ar", "8000",
+            "-f", "f32le", "-",
+        ];
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 復号した出力を標本の列として読む() {
+        let bytes: Vec<u8> = [0.5_f32, -0.25]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+
+        assert_eq!(samples_from_f32le(&bytes), vec![0.5, -0.25]);
     }
 }
