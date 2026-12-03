@@ -75,15 +75,21 @@ impl Runner {
         Ok(parse_audio_probe(&output.stdout)?)
     }
 
-    /// 音声のうち映像の長さの範囲のラウドネスを測定する。
+    /// 音声のうち、`audio_offset_samples` だけずらした後の映像の長さの範囲の
+    /// ラウドネスを測定する。
     pub async fn measure_loudness(
         &self,
         audio: &Path,
         video_duration_secs: f64,
+        audio_offset_samples: i64,
     ) -> Result<Loudness, Error> {
         // 測定結果は info レベルで出力されるため -v error 等で絞らない
         let mut args: Vec<OsString> = vec!["-hide_banner".into(), "-nostats".into()];
-        args.extend(build_measure_args(audio, video_duration_secs));
+        args.extend(build_measure_args(
+            audio,
+            video_duration_secs,
+            audio_offset_samples,
+        ));
         let output = self.run(Tool::Ffmpeg, args).await?;
         Ok(parse_loudnorm_output(&output.stderr)?)
     }

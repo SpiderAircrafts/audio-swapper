@@ -131,7 +131,9 @@ pub async fn mux_local(
     let mut plan = plan_output(&source, options);
     if options.normalize {
         on_event(Event::MeasuringLoudness);
-        let loudness = runner.measure_loudness(audio, source.duration_secs).await?;
+        let loudness = runner
+            .measure_loudness(audio, source.duration_secs, options.audio_offset_samples)
+            .await?;
         plan.audio_gain_db = normalization_gain_db(loudness);
     }
 

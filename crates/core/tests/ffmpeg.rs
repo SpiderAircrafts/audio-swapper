@@ -80,7 +80,7 @@ async fn 実際のffmpegで映像の長さの範囲の音声ラウドネスを�
     let audio = hot_float_audio(&tools, dir.path());
 
     let measured = Runner::new(tools)
-        .measure_loudness(&audio, 2.0)
+        .measure_loudness(&audio, 2.0, 0)
         .await
         .unwrap();
 
@@ -228,7 +228,7 @@ async fn ダウンロード済み映像と音声から解析_測定_結合まで
     assert!(events.contains(&Event::Warning(Warning::Audio(AudioWarning::FloatSamples))));
     assert!(events.contains(&Event::Muxing { fraction: 1.0 }));
     // 0dBFS 超えの音声がノーマライズされ、音割れせずに出力されていること
-    let measured = runner.measure_loudness(&output, 2.0).await.unwrap();
+    let measured = runner.measure_loudness(&output, 2.0, 0).await.unwrap();
     assert!(measured.true_peak_dbtp <= -1.0, "{measured:?}");
 }
 

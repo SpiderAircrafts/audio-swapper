@@ -3,6 +3,7 @@
 use std::ffi::OsString;
 use std::path::Path;
 
+use crate::muxer::audio_shift_filters;
 use serde::Deserialize;
 
 /// 測定したラウドネス。無音の場合は負の無限大になる。
@@ -54,13 +55,20 @@ pub fn parse_loudnorm_output(stderr: &str) -> Result<Loudness, LoudnessError> {
 ///
 /// 測定結果は info レベルのログとして標準エラー出力に書かれるため、実行側は
 /// ログレベルを info 未満に絞ってはならない。
-pub fn build_measure_args(audio: &Path, video_duration_secs: f64) -> Vec<OsString> {
+/// 出力される範囲だけを測るため、結合時と同じく音源をずらしてから映像の長さで切る。
+pub fn build_measure_args(
+    audio: &Path,
+    video_duration_secs: f64,
+    audio_offset_samples: i64,
+) -> Vec<OsString> {
     let d = video_duration_secs;
+    let mut filters = audio_shift_filters(audio_offset_samples);
+    filters.push(format!("atrim=end={d},loudnorm=print_format=json"));
     vec![
         "-i".into(),
         audio.into(),
         "-af".into(),
-        format!("atrim=end={d},loudnorm=print_format=json").into(),
+        filters.join(",").into(),
         "-f".into(),
         "null".into(),
         "-".into(),
@@ -197,7 +205,7 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
     #[test]
     fn 測定は映像の長さで切った範囲の音声に対して行う() {
         // 実際に出力される（映像の長さで切った）範囲だけを測る
-        let args: Vec<String> = build_measure_args(Path::new("a.wav"), 213.5)
+        let args: Vec<String> = build_measure_args(Path::new("a.wav"), 213.5, 0)
             .iter()
             .map(|a| a.to_string_lossy().into_owned())
             .collect();
@@ -209,5 +217,19 @@ size=N/A time=00:00:02.00 bitrate=N/A speed= 148x elapsed=0:00:00.01
             "-f", "null", "-",
         ];
         assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 音源をずらす場合はずらした後の映像の長さの範囲を測る() {
+        // 出力される範囲だけを測るため、結合時と同じずらし方をしてから切る
+        let args: Vec<String> = build_measure_args(Path::new("a.wav"), 213.5, 60_000)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+
+        assert_eq!(
+            args[3],
+            "aresample=48000,adelay=delays=60000S:all=1,atrim=end=213.5,loudnorm=print_format=json"
+        );
     }
 }
