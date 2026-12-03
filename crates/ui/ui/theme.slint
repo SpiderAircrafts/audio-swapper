@@ -33,6 +33,9 @@ export global Theme {
     // ffmpeg -f lavfi -i "color=c=0x0e0e13:s=128x128,format=yuv444p" -vf "noise=c0s=24:c0f=u,format=rgb24" -frames:v 1 noise.png
     out property <float> glow-dither-opacity: 0.1;
 
+    // 完了画面で、動画にマウスを乗せている間の大きさ（少し縮めて押せることを示す）
+    out property <float> video-hover-scale: 0.97;
+
     // 位置合わせ画面
     // 動画の長さからはみ出す部分（結合時に切り捨てる）を薄くする覆い
     out property <color> align-outside: #0e0e13b3;

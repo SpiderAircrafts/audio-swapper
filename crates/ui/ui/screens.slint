@@ -517,6 +517,9 @@ export component DoneScreen inherits ScreenCard {
                 video := Rectangle {
                     width: parent.width;
                     height: parent.height;
+                    // マウスを乗せている間は少し縮め、押せることを手応えとして示す（光は動かさない）
+                    transform-scale: touch.has-hover ? Theme.video-hover-scale : 1;
+                    animate transform-scale { duration: 160ms; easing: ease-out-quart; }
                     border-radius: 14px;
                     border-width: 1px;
                     border-color: Theme.border;
@@ -535,13 +538,17 @@ export component DoneScreen inherits ScreenCard {
                         background: drag.dragging ? transparent : #00000099;
                         LineIcon { kind: 5; stroke: Theme.text; fill: Theme.text; width: 22px; height: 22px; }
                     }
-                    drag := DragArea {
-                        data: root.output-data;
-                        allow-copy: true;
-                        TouchArea {
-                            mouse-cursor: pointer;
-                            clicked => { root.open-output(); }
-                        }
+                }
+                // マウスを乗せたことの検知とドラッグは、縮める見た目とは分け、元の大きさのまま受け付ける
+                // （一緒に縮むと、端にマウスがあるとき縮む・外れる・戻るを繰り返してちらつくため）
+                drag := DragArea {
+                    width: parent.width;
+                    height: parent.height;
+                    data: root.output-data;
+                    allow-copy: true;
+                    touch := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-output(); }
                     }
                 }
             }
