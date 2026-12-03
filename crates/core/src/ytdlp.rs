@@ -194,6 +194,23 @@ pub fn select_best_video(formats: &[Format]) -> Option<SelectedVideo<'_>> {
     best_of(StreamSource::VideoOnly).or_else(|| best_of(StreamSource::Muxed))
 }
 
+/// `formats` から、位置合わせに使う元動画の音声のストリームを選ぶ。
+///
+/// 音声のみのストリームがあれば、位置合わせの精度のため最もビットレートの高いものを選ぶ。
+/// 無ければ映像・音声一体型のうち、ダウンロードの量が少ない最もビットレートの低いものを選ぶ。
+/// 音声を含むストリームが無ければ（無音の動画など）`None`
+pub fn select_audio(formats: &[Format]) -> Option<&Format> {
+    let tbr = |f: &&Format| f.tbr.unwrap_or(0.0);
+    let audio_only = formats.iter().filter(|f| f.has_audio() && !f.has_video());
+    if let Some(best) = audio_only.max_by(|a, b| tbr(a).total_cmp(&tbr(b))) {
+        return Some(best);
+    }
+    formats
+        .iter()
+        .filter(|f| f.has_audio())
+        .min_by(|a, b| tbr(a).total_cmp(&tbr(b)))
+}
+
 /// 映像品質の比較。`Greater` なら `a` の方が優先される。
 fn compare_quality(a: &Format, b: &Format) -> Ordering {
     (a.short_side(), a.is_hdr(), a.codec_rank())
@@ -216,6 +233,11 @@ enum CodecRank {
 impl Format {
     fn has_video(&self) -> bool {
         self.vcodec.as_deref() != Some("none")
+    }
+
+    /// acodec 欠落は音声なしとみなす。音声が無いものを選ぶと復号に失敗するため
+    fn has_audio(&self) -> bool {
+        matches!(self.acodec.as_deref(), Some(c) if c != "none")
     }
 
     /// 解像度の比較に使う短辺の長さ。片方しか分からない場合はその値を使い、両方欠落なら 0。
@@ -716,5 +738,47 @@ mod tests {
             parse_download_progress("[download] Destination: C:/work/video.webm"),
             None
         );
+    }
+
+    fn with_tbr(format: Format, tbr: f64) -> Format {
+        Format {
+            tbr: Some(tbr),
+            ..format
+        }
+    }
+
+    #[test]
+    fn 元動画の音声には音声のみのストリームのうちビットレートが最も高いものを選ぶ() {
+        // 位置合わせの精度のため、元動画の音声はなるべく劣化の少ないものを使う
+        let formats = vec![
+            with_tbr(audio_only("249"), 50.0),
+            with_tbr(audio_only("251"), 130.0),
+            with_tbr(audio_only("140"), 129.0),
+            video_only("303"),
+        ];
+
+        assert_eq!(select_audio(&formats).unwrap().format_id, "251");
+    }
+
+    #[test]
+    fn 音声のみのストリームが無ければ一体型のうち最も小さいものから元動画の音声を取る() {
+        // 一体型は映像も含むため、ダウンロードの量が少ないものを選ぶ
+        let formats = vec![
+            with_tbr(muxed("96"), 4000.0),
+            with_tbr(muxed("91"), 200.0),
+            video_only("303"),
+        ];
+
+        assert_eq!(select_audio(&formats).unwrap().format_id, "91");
+    }
+
+    #[test]
+    fn 音声を含むストリームが無ければ元動画の音声は取れない() {
+        let silent = Format {
+            acodec: None,
+            ..video_only("303")
+        };
+
+        assert_eq!(select_audio(&[video_only("299"), silent]), None);
     }
 }
