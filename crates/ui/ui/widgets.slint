@@ -85,18 +85,20 @@ export component ToggleSwitch inherits Rectangle {
     in-out property <bool> checked;
     // 切り替えられないときは薄く表示する
     in property <bool> enabled: true;
+    // 小さく表示する（名前が1行の切り替え用）
+    in property <bool> compact;
     callback toggled(bool);
 
     opacity: root.enabled ? 1 : 0.4;
-    width: 48px;
-    height: 26px;
+    width: root.compact ? 36px : 48px;
+    height: root.compact ? 20px : 26px;
     border-radius: Theme.control-radius;
     background: checked ? Theme.toggle-on : Theme.toggle-off;
     animate background { duration: 150ms; }
     Rectangle {
         x: root.checked ? root.width - self.width - 3px : 3px;
         y: 3px;
-        width: 20px;
+        width: root.compact ? 14px : 20px;
         height: root.height - 6px;
         border-radius: 4px;
         background: Theme.toggle-knob;
@@ -112,7 +114,8 @@ export component ToggleSwitch inherits Rectangle {
 }
 
 // トグルスイッチと名前（あれば説明も）を並べた部品。名前を押しても切り替わる。
-// 画面ごとの切り替え（アップスケール・ノーマライズなど）はすべてこれを使い、見た目をそろえる
+// 画面ごとの切り替え（アップスケール・ノーマライズなど）はすべてこれを使い、見た目をそろえる。
+// 説明が無く名前が1行のときは、文字の高さに合わせてスイッチを小さくする
 export component LabeledToggle inherits Rectangle {
     in property <string> text;
     // 名前の下に小さく出す説明（無ければ出さない）
@@ -124,12 +127,13 @@ export component LabeledToggle inherits Rectangle {
     min-width: row.preferred-width;
     min-height: row.preferred-height;
     row := HorizontalLayout {
-        spacing: 12px;
+        spacing: root.description == "" ? 8px : 12px;
         VerticalLayout {
             alignment: center;
             ToggleSwitch {
                 checked: root.checked;
                 enabled: root.enabled;
+                compact: root.description == "";
             }
         }
         VerticalLayout {
