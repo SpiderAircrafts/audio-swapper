@@ -17,7 +17,10 @@ use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
 use crate::thumbnail::thumbnail_args;
-use crate::ytdlp::{VideoInfo, download_args, find_downloaded_file, info_args, parse_video_info};
+use crate::ytdlp::{
+    DownloadProgress, VideoInfo, download_args, find_downloaded_file, info_args,
+    parse_download_progress, parse_video_info,
+};
 
 /// 外部バイナリの実行窓口。
 #[derive(Debug, Clone)]
@@ -48,9 +51,15 @@ impl Runner {
         url: &str,
         format_id: &str,
         out_dir: &Path,
+        mut on_progress: impl FnMut(DownloadProgress),
     ) -> Result<PathBuf, Error> {
         let args = download_args(&self.tools, url, format_id, out_dir);
-        self.run(Tool::YtDlp, args).await?;
+        self.run_streaming(Tool::YtDlp, args, |line| {
+            if let Some(progress) = parse_download_progress(line) {
+                on_progress(progress);
+            }
+        })
+        .await?;
         find_downloaded_file(out_dir).ok_or(Error::DownloadedFileMissing)
     }
 

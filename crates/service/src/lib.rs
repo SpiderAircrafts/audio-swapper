@@ -82,7 +82,10 @@ pub enum JobEvent {
     FetchingInfo,
     /// 結合に使う映像を決めた
     VideoSelected(VideoSummary),
-    Downloading,
+    /// 映像のダウンロードの進捗（0.0〜1.0）。総量が分からない間は `None`
+    Downloading {
+        fraction: Option<f64>,
+    },
     Analyzing,
     MeasuringLoudness,
     /// 結合の進捗（0.0〜1.0）

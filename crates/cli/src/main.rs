@@ -135,7 +135,10 @@ fn report(bar: &ProgressBar, options: &MuxOptions, event: Event) {
                 dynamic_range.as_deref().unwrap_or("SDR"),
             ),
         ),
-        Event::Downloading => bar.set_message("映像をダウンロード中…"),
+        Event::Downloading { fraction } => bar.set_message(match fraction {
+            Some(f) => format!("映像をダウンロード中… {:.0}%", f * 100.0),
+            None => "映像をダウンロード中…".to_string(),
+        }),
         Event::Analyzing => bar.set_message("映像・音声を解析中…"),
         Event::MeasuringLoudness => bar.set_message("音声のラウドネスを測定中…"),
         Event::Muxing { fraction } => {

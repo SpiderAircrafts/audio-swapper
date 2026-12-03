@@ -9,7 +9,7 @@ use crate::muxer::{MuxOptions, MuxPaths, plan_output};
 use crate::naming::file_stem_from_title;
 use crate::probe::{AudioWarning, audio_warnings};
 use crate::runner::Runner;
-use crate::ytdlp::{StreamSource, select_best_video};
+use crate::ytdlp::{StreamSource, VideoInfo, select_best_video};
 
 /// 処理の進行状況の通知。
 #[derive(Debug, Clone, PartialEq)]
@@ -23,7 +23,10 @@ pub enum Event {
         vcodec: Option<String>,
         dynamic_range: Option<String>,
     },
-    Downloading,
+    /// 映像のダウンロードの進捗（0.0〜1.0）。総量が分からない間は `None`
+    Downloading {
+        fraction: Option<f64>,
+    },
     Analyzing,
     MeasuringLoudness,
     /// 結合の進捗（0.0〜1.0）
@@ -54,6 +57,21 @@ pub async fn swap_audio(
 ) -> Result<PathBuf, Error> {
     on_event(Event::FetchingInfo);
     let info = runner.fetch_info(url).await?;
+    swap_audio_with_info(runner, url, &info, audio, options, output, on_event).await
+}
+
+/// 取得済みの動画情報を使って [`swap_audio`] と同じ処理を行う。
+///
+/// GUI では URL の入力直後に動画情報を取得して表示するため、それを使い回して取得し直さない
+pub async fn swap_audio_with_info(
+    runner: &Runner,
+    url: &str,
+    info: &VideoInfo,
+    audio: &Path,
+    options: &MuxOptions,
+    output: impl FnOnce(&str, &str) -> PathBuf,
+    on_event: &mut impl FnMut(Event),
+) -> Result<PathBuf, Error> {
     let selected = select_best_video(&info.formats).ok_or(Error::NoVideoFormat)?;
     let format = selected.format;
     on_event(Event::VideoSelected {
@@ -67,11 +85,17 @@ pub async fn swap_audio(
         on_event(Event::Warning(Warning::MuxedFallback));
     }
 
-    on_event(Event::Downloading);
+    on_event(Event::Downloading { fraction: None });
     // ダウンロードした映像は結合後に不要なため、一時ディレクトリごと破棄する
     let work_dir = tempfile::tempdir().map_err(Error::WorkDir)?;
     let video = runner
-        .download_video(url, &format.format_id, work_dir.path())
+        .download_video(url, &format.format_id, work_dir.path(), |progress| {
+            let fraction = progress
+                .total
+                .filter(|&total| total > 0)
+                .map(|total| (progress.downloaded as f64 / total as f64).min(1.0));
+            on_event(Event::Downloading { fraction });
+        })
         .await?;
 
     let stem = file_stem_from_title(&info.title);

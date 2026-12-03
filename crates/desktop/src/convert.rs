@@ -26,7 +26,7 @@ pub fn job_event(event: Event, normalize: bool) -> JobEvent {
             codec: vcodec,
             dynamic_range,
         }),
-        Event::Downloading => JobEvent::Downloading,
+        Event::Downloading { fraction } => JobEvent::Downloading { fraction },
         Event::Analyzing => JobEvent::Analyzing,
         Event::MeasuringLoudness => JobEvent::MeasuringLoudness,
         Event::Muxing { fraction } => JobEvent::Muxing { fraction },
@@ -98,7 +98,17 @@ mod tests {
     #[test]
     fn 処理の進行状況をjob_eventへ変換する() {
         assert_eq!(job_event(Event::FetchingInfo, true), JobEvent::FetchingInfo);
-        assert_eq!(job_event(Event::Downloading, true), JobEvent::Downloading);
+        assert_eq!(
+            job_event(
+                Event::Downloading {
+                    fraction: Some(0.25)
+                },
+                true
+            ),
+            JobEvent::Downloading {
+                fraction: Some(0.25)
+            }
+        );
         assert_eq!(job_event(Event::Analyzing, true), JobEvent::Analyzing);
         assert_eq!(
             job_event(Event::MeasuringLoudness, true),
