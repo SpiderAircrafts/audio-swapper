@@ -104,3 +104,32 @@ msgstr "動画の情報を取得できませんでした"
 # {0}: 確認できなかった理由
 msgid "toast.tools.check-failed {0}"
 msgstr "外部ツールの更新を確認できませんでした（配置済みの版で続行します）: {0}"
+
+# ---- エラー（Rust 側から Messages 経由で使う。{0} などは原因の詳細） ----
+msgid "error.unsupported-platform {0}"
+msgstr "このプラットフォームには対応していません（{0}）"
+
+msgid "error.runtime {0}"
+msgstr "処理用のランタイムを起動できません: {0}"
+
+# {0}: 外部ツールの配置先 / {1}: 原因
+msgid "error.tools-unavailable {0} {1}"
+msgstr "外部ツールを用意できません（配置先: {0}）: {1}"
+
+msgid "error.video-info {0}"
+msgstr "動画の情報を取得できません: {0}"
+
+msgid "error.audio-unreadable {0}"
+msgstr "音声ファイルを読めません: {0}"
+
+msgid "error.audio-unsupported {0}"
+msgstr "音声ファイルとして読み取れません: {0}"
+
+msgid "error.output-dir {0}"
+msgstr "出力先のフォルダを作成できません: {0}"
+
+msgid "error.job {0}"
+msgstr "作成に失敗しました: {0}"
+
+msgid "error.crashed {0}"
+msgstr "処理が異常終了しました: {0}"

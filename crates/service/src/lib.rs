@@ -134,13 +134,51 @@ pub struct ToolsReport {
     pub check_failed: Option<String>,
 }
 
-/// 処理の失敗。UI はメッセージを表示するだけのため、利用者向けの文面のみを持つ。
+/// 処理の失敗。利用者向けの文言は UI 側（翻訳ファイル）で種類から組み立てるため、
+/// ここには種類と詳細（技術的な原因）だけを持つ。
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ServiceError(pub String);
+pub struct ServiceError {
+    pub kind: ErrorKind,
+    /// 原因の詳細（外部ツールのエラー出力など）。そのまま文言に差し込む
+    pub detail: String,
+}
 
+impl ServiceError {
+    pub fn new(kind: ErrorKind, detail: impl ToString) -> Self {
+        Self {
+            kind,
+            detail: detail.to_string(),
+        }
+    }
+}
+
+/// 処理の失敗の種類。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ErrorKind {
+    /// 実行中のプラットフォームに対応していない
+    UnsupportedPlatform,
+    /// 処理用の実行環境を起動できない
+    Runtime,
+    /// 外部ツールを用意できない（`dir` は配置先）
+    ToolsUnavailable { dir: String },
+    /// 動画の情報を取得できない
+    VideoInfo,
+    /// 音声ファイルを読めない
+    AudioUnreadable,
+    /// 音声ファイルとして解析できない
+    AudioUnsupported,
+    /// 出力先を用意できない
+    OutputDir,
+    /// 作成に失敗した
+    Job,
+    /// 処理が異常終了した
+    Crashed,
+}
+
+/// ログ向けの表示（利用者向けの文言は UI 側で組み立てる）
 impl std::fmt::Display for ServiceError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.write_str(&self.0)
+        write!(f, "{:?}: {}", self.kind, self.detail)
     }
 }
 

@@ -16,8 +16,8 @@ use audio_swapper_core::pipeline::swap_audio_with_info;
 use audio_swapper_core::runner::Runner;
 use audio_swapper_core::ytdlp::VideoInfo;
 use audio_swapper_service::{
-    AudioPreview, JobEvent, JobOutput, JobRequest, MuxerService, ServiceError, ToolsEvent,
-    ToolsReport, VideoPreview,
+    AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, ServiceError,
+    ToolsEvent, ToolsReport, VideoPreview,
 };
 use tokio::runtime::Runtime;
 use tokio::task::JoinError;
@@ -37,10 +37,9 @@ pub struct LocalService {
 
 impl LocalService {
     pub fn new() -> Result<Self, ServiceError> {
-        let runtime = Runtime::new()
-            .map_err(|e| ServiceError(format!("処理用のランタイムを起動できません: {e}")))?;
+        let runtime = Runtime::new().map_err(|e| ServiceError::new(ErrorKind::Runtime, e))?;
         let bin_dir = default_bin_dir()
-            .ok_or_else(|| ServiceError("外部ツールの配置先を決定できません".into()))?;
+            .ok_or_else(|| ServiceError::new(ErrorKind::UnsupportedPlatform, "no data dir"))?;
         Ok(Self {
             runtime,
             tools: Toolset::new(bin_dir),
@@ -58,20 +57,24 @@ impl MuxerService for LocalService {
         let result = run_in_background(
             self.runtime.handle(),
             move |notify| async move {
-                let assets = ReleaseAssets::current()
-                    .ok_or("このプラットフォームには対応していません".to_string())?;
-                let remote = HttpRemote::new().map_err(|e| e.to_string())?;
+                let unavailable = |e: &dyn std::fmt::Display| {
+                    ServiceError::new(
+                        ErrorKind::ToolsUnavailable {
+                            dir: tools.dir().display().to_string(),
+                        },
+                        e,
+                    )
+                };
+                let assets = ReleaseAssets::current().ok_or_else(|| {
+                    ServiceError::new(ErrorKind::UnsupportedPlatform, std::env::consts::OS)
+                })?;
+                let remote = HttpRemote::new().map_err(|e| unavailable(&e))?;
                 ensure_tools(&remote, &tools, &assets, &mut |event| {
                     let _ = notify.send(tools_event(event));
                 })
                 .await
                 .map(tools_report)
-                .map_err(|e| {
-                    format!(
-                        "外部ツールを用意できません（配置先: {}）: {e}",
-                        tools.dir().display()
-                    )
-                })
+                .map_err(|e| unavailable(&e))
             },
             on_event,
         );
@@ -90,7 +93,7 @@ impl MuxerService for LocalService {
                 let info = runner
                     .fetch_info(&url)
                     .await
-                    .map_err(|e| format!("動画の情報を取得できません: {e}"))?;
+                    .map_err(|e| ServiceError::new(ErrorKind::VideoInfo, e))?;
                 let preview = video_preview(&info);
                 *last_info.lock().expect("ロックを持ったまま panic しない") = Some((url, info));
                 Ok(preview)
@@ -109,12 +112,12 @@ impl MuxerService for LocalService {
             self.runtime.handle(),
             move |_: Notifier<()>| async move {
                 let size = std::fs::metadata(&path)
-                    .map_err(|e| format!("音声ファイルを読めません: {e}"))?
+                    .map_err(|e| ServiceError::new(ErrorKind::AudioUnreadable, e))?
                     .len();
                 let audio = runner
                     .probe_audio(&path)
                     .await
-                    .map_err(|e| format!("音声ファイルとして読み取れません: {e}"))?;
+                    .map_err(|e| ServiceError::new(ErrorKind::AudioUnsupported, e))?;
                 Ok(audio_preview(&path, size, &audio))
             },
             |_| {},
@@ -141,7 +144,7 @@ impl MuxerService for LocalService {
                 let temp_dir = std::env::temp_dir();
                 // ffmpeg は出力先のフォルダを作らないため、事前に用意する
                 std::fs::create_dir_all(output_dir(&temp_dir))
-                    .map_err(|e| format!("出力先のフォルダを作成できません: {e}"))?;
+                    .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
                 let mux_options = MuxOptions {
                     upscale: options.upscale,
                     normalize: options.normalize,
@@ -157,7 +160,10 @@ impl MuxerService for LocalService {
                     // 入力画面で取得した後に URL が変わった場合などは取得し直す
                     None => {
                         let _ = notify.send(JobEvent::FetchingInfo);
-                        runner.fetch_info(&url).await.map_err(|e| e.to_string())?
+                        runner
+                            .fetch_info(&url)
+                            .await
+                            .map_err(|e| ServiceError::new(ErrorKind::VideoInfo, e))?
                     }
                 };
                 let path = swap_audio_with_info(
@@ -172,7 +178,7 @@ impl MuxerService for LocalService {
                     },
                 )
                 .await
-                .map_err(|e| e.to_string())?;
+                .map_err(|e| ServiceError::new(ErrorKind::Job, e))?;
                 // サムネイルは表示のためだけのものなので、作れなくても処理は成功とする
                 let thumbnail = make_thumbnail(&runner, &path, &temp_dir).await;
                 Ok(JobOutput { path, thumbnail })
@@ -197,9 +203,9 @@ async fn make_thumbnail(runner: &Runner, video: &Path, temp_dir: &Path) -> Optio
 }
 
 /// 背景の処理の結果（panic を含む）を service のエラーにまとめる。
-fn flatten<T>(result: Result<Result<T, String>, JoinError>) -> Result<T, ServiceError> {
+fn flatten<T>(result: Result<Result<T, ServiceError>, JoinError>) -> Result<T, ServiceError> {
     match result {
-        Ok(inner) => inner.map_err(ServiceError),
-        Err(e) => Err(ServiceError(format!("処理が異常終了しました: {e}"))),
+        Ok(inner) => inner,
+        Err(e) => Err(ServiceError::new(ErrorKind::Crashed, e)),
     }
 }

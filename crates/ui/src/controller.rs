@@ -7,7 +7,9 @@ use std::cell::RefCell;
 use std::path::PathBuf;
 use std::rc::Rc;
 
-use audio_swapper_service::{JobOptions, JobRequest, MuxerService, ToolsEvent};
+use audio_swapper_service::{
+    ErrorKind, JobOptions, JobRequest, MuxerService, ServiceError, ToolsEvent,
+};
 use slint::{ComponentHandle, JoinHandle, SharedString};
 
 use crate::format::{Status, audio_meta, job_status, size, tools_status, video_meta};
@@ -130,7 +132,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                     }
                     this.state.borrow_mut().tools_ready = true;
                 }
-                Err(e) => app.set_toast_message(e.to_string().into()),
+                Err(e) => app.set_toast_message(error_text(&app, &e)),
             }
             if app.get_screen() == Screen::Preparing {
                 app.set_screen(Screen::Input);
@@ -182,7 +184,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                 }
                 Err(e) => {
                     app.set_video_title(app.global::<Messages>().invoke_video_failed_title());
-                    app.set_video_meta(e.to_string().into());
+                    app.set_video_meta(error_text(&app, &e));
                     app.set_video_state(state::FAILED);
                 }
             }
@@ -241,7 +243,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                     this.state.borrow_mut().audio = Some(path);
                 }
                 Err(e) => {
-                    app.set_audio_meta(e.to_string().into());
+                    app.set_audio_meta(error_text(&app, &e));
                     app.set_audio_state(state::FAILED);
                 }
             }
@@ -330,7 +332,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                 }
                 Err(e) => {
                     app.set_screen(Screen::Input);
-                    app.set_toast_message(e.to_string().into());
+                    app.set_toast_message(error_text(&app, &e));
                 }
             }
         });
@@ -380,5 +382,22 @@ fn status_text(app: &AppWindow, status: &Status) -> SharedString {
         Status::Analyzing => m.invoke_status_job_analyzing(),
         Status::MeasuringLoudness => m.invoke_status_job_measuring_loudness(),
         Status::Muxing => m.invoke_status_job_muxing(),
+    }
+}
+
+/// 処理の失敗を、種類に応じた文言（翻訳ファイル）に詳細を差し込んで表す
+fn error_text(app: &AppWindow, error: &ServiceError) -> SharedString {
+    let m = app.global::<Messages>();
+    let detail: SharedString = error.detail.as_str().into();
+    match &error.kind {
+        ErrorKind::UnsupportedPlatform => m.invoke_error_unsupported_platform(detail),
+        ErrorKind::Runtime => m.invoke_error_runtime(detail),
+        ErrorKind::ToolsUnavailable { dir } => m.invoke_error_tools_unavailable(dir.into(), detail),
+        ErrorKind::VideoInfo => m.invoke_error_video_info(detail),
+        ErrorKind::AudioUnreadable => m.invoke_error_audio_unreadable(detail),
+        ErrorKind::AudioUnsupported => m.invoke_error_audio_unsupported(detail),
+        ErrorKind::OutputDir => m.invoke_error_output_dir(detail),
+        ErrorKind::Job => m.invoke_error_job(detail),
+        ErrorKind::Crashed => m.invoke_error_crashed(detail),
     }
 }

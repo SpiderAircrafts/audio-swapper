@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::time::Duration;
 
 use audio_swapper_service::{
-    AudioPreview, JobEvent, JobOutput, JobRequest, JobWarning, MuxerService, ServiceError,
-    ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
+    AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, JobWarning, MuxerService,
+    ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
 };
 use tokio::runtime::Runtime;
 use tokio::time::sleep;
@@ -70,7 +70,10 @@ impl MuxerService for FakeService {
             },
             on_event,
         );
-        async move { task.await.map_err(|e| ServiceError(e.to_string())) }
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
+        }
     }
 
     fn inspect_video(
@@ -82,9 +85,7 @@ impl MuxerService for FakeService {
             move |_: Notifier<()>| async move {
                 sleep(Duration::from_millis(800)).await;
                 if url.contains("error") {
-                    return Err(ServiceError(
-                        "動画の情報を取得できません: プレビュー用のエラーです".into(),
-                    ));
+                    return Err(ServiceError::new(ErrorKind::VideoInfo, "preview error"));
                 }
                 Ok(VideoPreview {
                     title: "Shibuya Neon Rain — Night Drive（プレビュー）".into(),
@@ -97,7 +98,10 @@ impl MuxerService for FakeService {
             },
             |_| {},
         );
-        async move { task.await.map_err(|e| ServiceError(e.to_string()))? }
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))?
+        }
     }
 
     fn inspect_audio(
@@ -119,7 +123,10 @@ impl MuxerService for FakeService {
             },
             |_| {},
         );
-        async move { task.await.map_err(|e| ServiceError(e.to_string()))? }
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))?
+        }
     }
 
     fn run(
@@ -155,9 +162,11 @@ impl MuxerService for FakeService {
                 }
                 // ドラッグの確認用に、空のダミーファイルを成果物として置く
                 let dir = output_dir(&std::env::temp_dir());
-                std::fs::create_dir_all(&dir).map_err(|e| ServiceError(e.to_string()))?;
+                std::fs::create_dir_all(&dir)
+                    .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
                 let path = dir.join("プレビュー_ダミー.mkv");
-                std::fs::write(&path, b"").map_err(|e| ServiceError(e.to_string()))?;
+                std::fs::write(&path, b"")
+                    .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
                 Ok(JobOutput {
                     path,
                     thumbnail: None,
@@ -165,6 +174,9 @@ impl MuxerService for FakeService {
             },
             on_event,
         );
-        async move { task.await.map_err(|e| ServiceError(e.to_string()))? }
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))?
+        }
     }
 }
