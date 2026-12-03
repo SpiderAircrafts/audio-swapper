@@ -438,8 +438,10 @@ export component DoneScreen inherits ScreenCard {
         HorizontalLayout {
             alignment: center;
             video := Rectangle {
-                width: min(640px, root.width - Theme.side-padding * 2);
-                height: self.width * 9 / 16;
+                // 幅だけでなく画面の高さにも収まるよう、16:9 を保って縮める
+                // （見出し・ファイル名・説明・ボタンと余白に約 360px を残す）
+                height: min(360px, (root.width - Theme.side-padding * 2) * 9 / 16, root.height - 360px);
+                width: self.height * 16 / 9;
                 border-radius: 14px;
                 border-width: 1px;
                 border-color: Theme.border;

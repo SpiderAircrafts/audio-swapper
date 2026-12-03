@@ -118,8 +118,9 @@ export component NextArrow inherits Rectangle {
             opacity: 1;
             depth: 1;
             in {
-                animate opacity { duration: 110ms; }
-                animate depth { duration: 210ms; easing: ease-out-back; }
+                // 平らな線として見えてから開くよう、フェードインを短くし、終わってから開き始める
+                animate opacity { duration: 60ms; }
+                animate depth { delay: 60ms; duration: 210ms; easing: ease-out-back; }
             }
             out {
                 animate opacity { duration: 220ms; }
