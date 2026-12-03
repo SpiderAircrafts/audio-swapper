@@ -496,6 +496,24 @@ export component DoneScreen inherits ScreenCard {
                     source: root.glow;
                     image-fit: fill;
                 }
+                // 光は暗い背景へゆっくり消えるため、8bit の段階が帯（同心円の段差）に見える。
+                // 背景色を中心に明るさを揺らした細かいノイズを薄く重ね、帯の境目をぼかす（ディザ）。
+                // ノイズの平均は背景色なので、重ねた範囲の端に四角い境目は出ない
+                if root.glow.width > 0: Rectangle {
+                    x: -96px * parent.glow-scale;
+                    y: -96px * parent.glow-scale;
+                    width: 384px * parent.glow-scale;
+                    height: 300px * parent.glow-scale;
+                    clip: true;
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: @image-url("images/noise.png");
+                        horizontal-tiling: repeat;
+                        vertical-tiling: repeat;
+                        opacity: Theme.glow-dither-opacity;
+                    }
+                }
                 video := Rectangle {
                     width: parent.width;
                     height: parent.height;

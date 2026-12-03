@@ -28,6 +28,11 @@ export global Theme {
     out property <color> warning-bg: #3a2c0a;
     out property <color> warning-bg-elapsed: #5a4410;
 
+    // 完了画面のシアターブラーに重ねるノイズ（images/noise.png は背景色 ±14 の明るさ）の濃さ。
+    // 明るさが ±1〜2 段階揺れる程度にする。背景色を変えたらノイズの画像も作り直す:
+    // ffmpeg -f lavfi -i "color=c=0x0e0e13:s=128x128,format=yuv444p" -vf "noise=c0s=24:c0f=u,format=rgb24" -frames:v 1 noise.png
+    out property <float> glow-dither-opacity: 0.1;
+
     // 位置合わせ画面
     // 動画の長さからはみ出す部分（結合時に切り捨てる）を薄くする覆い
     out property <color> align-outside: #0e0e13b3;
