@@ -5,14 +5,16 @@
 
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::{Arc, Mutex};
 
 use audio_swapper_core::binary::{Toolset, default_bin_dir};
 use audio_swapper_core::install::ReleaseAssets;
 use audio_swapper_core::install::http::HttpRemote;
 use audio_swapper_core::install::update::ensure_tools;
 use audio_swapper_core::muxer::MuxOptions;
-use audio_swapper_core::pipeline::swap_audio;
+use audio_swapper_core::pipeline::swap_audio_with_info;
 use audio_swapper_core::runner::Runner;
+use audio_swapper_core::ytdlp::VideoInfo;
 use audio_swapper_service::{
     AudioPreview, JobEvent, JobOutput, JobRequest, MuxerService, ServiceError, ToolsEvent,
     ToolsReport, VideoPreview,
@@ -29,6 +31,8 @@ pub struct LocalService {
     /// core（外部ツールの起動・HTTP 取得）を動かす tokio のランタイム
     runtime: Runtime,
     tools: Toolset,
+    /// 入力画面で取得した動画情報（URL と組）。処理の開始時に使い回し、取得し直さない
+    last_info: Arc<Mutex<Option<(String, VideoInfo)>>>,
 }
 
 impl LocalService {
@@ -40,6 +44,7 @@ impl LocalService {
         Ok(Self {
             runtime,
             tools: Toolset::new(bin_dir),
+            last_info: Arc::default(),
         })
     }
 }
@@ -78,14 +83,17 @@ impl MuxerService for LocalService {
         url: String,
     ) -> impl Future<Output = Result<VideoPreview, ServiceError>> {
         let runner = Runner::new(self.tools.clone());
+        let last_info = Arc::clone(&self.last_info);
         let result = run_in_background(
             self.runtime.handle(),
             move |_: Notifier<()>| async move {
-                runner
+                let info = runner
                     .fetch_info(&url)
                     .await
-                    .map(|info| video_preview(&info))
-                    .map_err(|e| format!("動画の情報を取得できません: {e}"))
+                    .map_err(|e| format!("動画の情報を取得できません: {e}"))?;
+                let preview = video_preview(&info);
+                *last_info.lock().expect("ロックを持ったまま panic しない") = Some((url, info));
+                Ok(preview)
             },
             |_| {},
         );
@@ -120,6 +128,7 @@ impl MuxerService for LocalService {
         on_event: impl FnMut(JobEvent) + 'static,
     ) -> impl Future<Output = Result<JobOutput, ServiceError>> {
         let tools = self.tools.clone();
+        let last_info = Arc::clone(&self.last_info);
         let started_at = chrono::Local::now().naive_local();
         let result = run_in_background(
             self.runtime.handle(),
@@ -138,9 +147,23 @@ impl MuxerService for LocalService {
                     normalize: options.normalize,
                 };
                 let runner = Runner::new(tools);
-                let path = swap_audio(
+                let cached = last_info
+                    .lock()
+                    .expect("ロックを持ったまま panic しない")
+                    .clone()
+                    .filter(|(cached_url, _)| *cached_url == url);
+                let info = match cached {
+                    Some((_, info)) => info,
+                    // 入力画面で取得した後に URL が変わった場合などは取得し直す
+                    None => {
+                        let _ = notify.send(JobEvent::FetchingInfo);
+                        runner.fetch_info(&url).await.map_err(|e| e.to_string())?
+                    }
+                };
+                let path = swap_audio_with_info(
                     &runner,
                     &url,
+                    &info,
                     &audio,
                     &mux_options,
                     |stem, ext| timestamped_output(&temp_dir, stem, ext, started_at),
