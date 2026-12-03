@@ -81,6 +81,40 @@ export component PreparingScreen inherits ProgressScreen {
     heading: "準備中…";
 }
 
+// カードの右上に置く ✕（取り消し）。記号は図形で描く
+component CornerClose inherits Rectangle {
+    callback clicked;
+    width: 26px;
+    height: 26px;
+    border-radius: 6px;
+    background: touch.has-hover ? Theme.control-hover : transparent;
+    Path {
+        width: 10px;
+        height: 10px;
+        viewbox-width: 10;
+        viewbox-height: 10;
+        stroke: touch.has-hover ? Theme.text : Theme.text-dim;
+        stroke-width: 1.4px;
+        commands: "M 1 1 L 9 9 M 9 1 L 1 9";
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// 入力画面の左側の見出し（アイコン＋ラベル）
+component SectionLabel inherits HorizontalLayout {
+    in property <int> icon;
+    in property <color> accent;
+    in property <string> text;
+    width: 96px;
+    alignment: start;
+    spacing: 8px;
+    VerticalLayout {
+        alignment: center;
+        LineIcon { kind: root.icon; stroke: root.accent; }
+    }
+    Text { text: root.text; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; }
+}
+
 // 入力画面：URL と音源を指定する
 export component InputScreen inherits ScreenCard {
     title: "URLと音源";
@@ -104,6 +138,9 @@ export component InputScreen inherits ScreenCard {
     callback audio-cleared();
 
     property <int> last-length: 0;
+    // タイトルと次へ矢印の領域を除いた高さを、URL:音源:オプション = 4:4:2 に分ける
+    property <length> content-height: root.height - Theme.top-area - Theme.bottom-area - 2px;
+    property <length> label-gap: 24px;
 
     // 音源は画面のどこに落としても受け付ける
     drop := DropArea {
@@ -118,24 +155,15 @@ export component InputScreen inherits ScreenCard {
         x: Theme.side-padding;
         y: Theme.top-area;
         width: root.width - Theme.side-padding * 2;
-        height: root.height - Theme.top-area - Theme.bottom-area;
-        spacing: 0px;
+        height: root.content-height + 2px;
 
-        // URL（高さの4割。中身は上に寄せる）
-        VerticalLayout {
-            vertical-stretch: 4;
-            alignment: start;
-            padding-top: 8px;
+        // URL（4割）。見出しと入力欄はそれぞれ区画の高さ方向の中央に置く
         HorizontalLayout {
-            spacing: 24px;
-            HorizontalLayout {
-                width: 96px;
-                alignment: start;
-                spacing: 8px;
-                LineIcon { kind: 0; stroke: Theme.accent-url; y: 6px; }
-                Text { text: "URL"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; height: 30px; }
-            }
+            height: root.content-height * 0.4;
+            spacing: root.label-gap;
+            SectionLabel { icon: 0; accent: Theme.accent-url; text: "URL"; }
             VerticalLayout {
+                alignment: center;
                 spacing: 12px;
                 HorizontalLayout {
                     spacing: 8px;
@@ -172,11 +200,19 @@ export component InputScreen inherits ScreenCard {
                             background: url-input.has-focus ? Theme.accent-url : Theme.border;
                         }
                     }
-                    if root.url-text != "": PillButton { icon: 1; clicked => { root.last-length = 0; root.url-cleared(); } }
-                    if root.url-text != "": PillButton { text: "確定"; clicked => { root.url-confirmed(root.url-text); } }
-                    PillButton { text: "貼付"; clicked => { root.paste-requested(); } }
+                    if root.url-text != "" && root.video-state == 0: PillButton {
+                        horizontal-stretch: 0;
+                        text: "確定";
+                        clicked => { root.url-confirmed(root.url-text); }
+                    }
+                    PillButton {
+                        horizontal-stretch: 0;
+                        icon: 3;
+                        text: "貼付";
+                        clicked => { root.paste-requested(); }
+                    }
                 }
-                // 動画情報カード
+                // 動画情報カード（右上の ✕ で URL を取り消す）
                 if root.video-state != 0: Rectangle {
                     height: 64px;
                     border-radius: 12px;
@@ -185,6 +221,7 @@ export component InputScreen inherits ScreenCard {
                     background: root.video-state == 3 ? Theme.error-bg : Theme.accent-url-bg.with-alpha(0.5);
                     HorizontalLayout {
                         padding: 12px;
+                        padding-right: 40px;
                         spacing: 12px;
                         Rectangle {
                             width: 40px;
@@ -209,108 +246,103 @@ export component InputScreen inherits ScreenCard {
                                 overflow: elide;
                             }
                         }
-                        if root.video-state == 2: LineIcon { kind: 4; stroke: Theme.accent-url; y: 12px; }
+                    }
+                    CornerClose {
+                        x: parent.width - self.width - 6px;
+                        y: 6px;
+                        clicked => {
+                            root.last-length = 0;
+                            root.url-cleared();
+                        }
                     }
                 }
             }
-        }
-
         }
 
         Rectangle { height: 1px; background: Theme.divider; }
 
-        // 音源（高さの4割）
-        VerticalLayout {
-            vertical-stretch: 4;
-            alignment: start;
-            padding-top: 24px;
+        // 音源（4割）
         HorizontalLayout {
-            spacing: 24px;
-            HorizontalLayout {
-                width: 96px;
-                alignment: start;
-                spacing: 8px;
-                LineIcon { kind: 1; stroke: Theme.accent-audio; y: 6px; }
-                Text { text: "音源"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; height: 30px; }
-            }
-            if root.audio-state == 0: Rectangle {
-                height: 150px;
-                border-radius: 12px;
-                border-width: 1px;
-                border-color: drop.has-drag ? Theme.accent-audio : Theme.border;
-                background: drop.has-drag ? Theme.accent-audio-bg : transparent;
-                VerticalLayout {
-                    alignment: center;
-                    spacing: 10px;
-                    Text { text: "ここにドロップ"; color: Theme.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
-                    HorizontalLayout {
-                        alignment: center;
-                        PillButton { text: "ファイルを選択"; clicked => { root.choose-audio(); } }
-                    }
-                    Text { text: "WAV（48kHz／24bit）推奨"; color: Theme.text-faint; font-size: Theme.small-size; horizontal-alignment: center; }
-                }
-            }
-            if root.audio-state != 0: Rectangle {
-                height: 64px;
-                border-radius: 12px;
-                border-width: 1px;
-                border-color: root.audio-state == 3 ? Theme.error : drop.has-drag ? Theme.accent-audio : Theme.accent-audio.with-alpha(0.35);
-                background: root.audio-state == 3 ? Theme.error-bg : Theme.accent-audio-bg.with-alpha(0.6);
-                HorizontalLayout {
-                    padding: 12px;
-                    spacing: 12px;
-                    Rectangle {
-                        width: 40px;
-                        border-radius: 8px;
-                        background: Theme.accent-audio-bg;
-                        LineIcon { kind: 3; stroke: Theme.accent-audio; }
-                    }
+            height: root.content-height * 0.4;
+            spacing: root.label-gap;
+            SectionLabel { icon: 1; accent: Theme.accent-audio; text: "音源"; }
+            VerticalLayout {
+                alignment: center;
+                if root.audio-state == 0: Rectangle {
+                    height: min(150px, root.content-height * 0.4 - 24px);
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: drop.has-drag ? Theme.accent-audio : Theme.border;
+                    background: drop.has-drag ? Theme.accent-audio-bg : transparent;
                     VerticalLayout {
                         alignment: center;
-                        spacing: 2px;
-                        Text { text: root.audio-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                        Text {
-                            text: root.audio-state == 1 ? "解析中…" : root.audio-meta;
-                            color: root.audio-state == 3 ? Theme.error : Theme.text-dim;
-                            font-size: Theme.small-size;
-                            overflow: elide;
-                        }
-                    }
-                    VerticalLayout {
-                        alignment: center;
+                        spacing: 10px;
+                        Text { text: "ここにドロップ"; color: Theme.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
                         HorizontalLayout {
-                            spacing: 6px;
-                            PillButton { text: "変更"; clicked => { root.choose-audio(); } }
-                            PillButton { icon: 1; clicked => { root.audio-cleared(); } }
+                            alignment: center;
+                            PillButton { text: "ファイルを選択"; clicked => { root.choose-audio(); } }
                         }
+                        Text { text: "WAV（48kHz／24bit）推奨"; color: Theme.text-faint; font-size: Theme.small-size; horizontal-alignment: center; }
+                    }
+                }
+                // 音源カード（右上の ✕ で取り消す。差し替えは ✕ のあと改めて指定する）
+                if root.audio-state != 0: Rectangle {
+                    height: 64px;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: root.audio-state == 3 ? Theme.error : drop.has-drag ? Theme.accent-audio : Theme.accent-audio.with-alpha(0.35);
+                    background: root.audio-state == 3 ? Theme.error-bg : Theme.accent-audio-bg.with-alpha(0.6);
+                    HorizontalLayout {
+                        padding: 12px;
+                        padding-right: 40px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 40px;
+                            border-radius: 8px;
+                            background: Theme.accent-audio-bg;
+                            LineIcon { kind: 3; stroke: Theme.accent-audio; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text { text: root.audio-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                            Text {
+                                text: root.audio-state == 1 ? "解析中…" : root.audio-meta;
+                                color: root.audio-state == 3 ? Theme.error : Theme.text-dim;
+                                font-size: Theme.small-size;
+                                overflow: elide;
+                            }
+                        }
+                    }
+                    CornerClose {
+                        x: parent.width - self.width - 6px;
+                        y: 6px;
+                        clicked => { root.audio-cleared(); }
                     }
                 }
             }
         }
 
-        }
-
         Rectangle { height: 1px; background: Theme.divider; }
 
-        // オプション（高さの2割）
-        VerticalLayout {
-            vertical-stretch: 2;
-            alignment: start;
-            padding-top: 24px;
+        // オプション（2割）
         HorizontalLayout {
-            spacing: 24px;
+            height: root.content-height * 0.2;
+            spacing: root.label-gap;
             Rectangle { width: 96px; }
             HorizontalLayout {
                 spacing: 12px;
                 alignment: start;
-                ToggleSwitch { checked <=> root.upscale; }
+                VerticalLayout {
+                    alignment: center;
+                    ToggleSwitch { checked <=> root.upscale; }
+                }
                 VerticalLayout {
                     alignment: center;
                     Text { text: "1440pにアップスケール"; color: Theme.text; font-size: Theme.body-size; }
                     Text { text: "1080p以下の映像を拡大します（ファイルが大きくなります）"; color: Theme.text-faint; font-size: Theme.small-size; }
                 }
             }
-        }
         }
     }
 }

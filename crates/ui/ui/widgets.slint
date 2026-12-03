@@ -30,7 +30,7 @@ export component WindowButton inherits Rectangle {
 }
 
 // 小さな文字ボタン（貼付・変更 など）。記号はフォントに依存しないよう図形で描く
-// icon: 0=なし 1=閉じる（×） 2=追加（＋）
+// icon: 0=なし 1=閉じる（×） 2=追加（＋） 3=貼り付け（クリップボード）
 export component PillButton inherits Rectangle {
     in property <string> text;
     in property <int> icon;
@@ -48,14 +48,16 @@ export component PillButton inherits Rectangle {
         alignment: center;
         spacing: 6px;
         if root.icon != 0: Path {
-            y: (root.height - 10px) / 2;
-            width: 10px;
-            height: 10px;
-            viewbox-width: 10;
-            viewbox-height: 10;
+            y: (root.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            viewbox-width: 16;
+            viewbox-height: 16;
             stroke: Theme.text;
             stroke-width: 1.4px;
-            commands: root.icon == 1 ? "M 1 1 L 9 9 M 9 1 L 1 9" : "M 5 0.5 L 5 9.5 M 0.5 5 L 9.5 5";
+            commands: root.icon == 1 ? "M 3 3 L 13 13 M 13 3 L 3 13"
+                : root.icon == 2 ? "M 8 2 L 8 14 M 2 8 L 14 8"
+                : "M 5.5 1.5 L 10.5 1.5 L 10.5 4 L 5.5 4 Z M 5.5 2.75 L 3 2.75 L 3 14.5 L 13 14.5 L 13 2.75 L 10.5 2.75 M 5.5 8 L 10.5 8 M 5.5 11 L 9 11";
         }
         if root.text != "": Text {
             text: root.text;
