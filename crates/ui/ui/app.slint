@@ -40,6 +40,7 @@ export component AppWindow inherits Window {
     in property <int> video-state;
     in property <string> video-title;
     in property <string> video-meta;
+    in property <image> video-thumbnail;
     in property <int> audio-state;
     in property <string> audio-name;
     in property <string> audio-meta;
@@ -165,6 +166,7 @@ export component AppWindow inherits Window {
         video-state: root.video-state;
         video-title: root.video-title;
         video-meta: root.video-meta;
+        video-thumbnail: root.video-thumbnail;
         audio-state: root.audio-state;
         audio-name: root.audio-name;
         audio-meta: root.audio-meta;

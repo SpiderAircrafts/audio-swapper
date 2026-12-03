@@ -90,6 +90,8 @@ pub struct VideoPreview {
     pub width: Option<u32>,
     pub height: Option<u32>,
     pub fps: Option<f64>,
+    /// 入力画面のカードに出すサムネイル画像。取得できなかった場合は `None`
+    pub thumbnail: Option<PathBuf>,
 }
 
 /// 差し替える音声の情報（入力画面での確認用）。

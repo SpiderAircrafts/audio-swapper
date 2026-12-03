@@ -218,6 +218,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             s.video_generation += 1;
             s.video_generation
         };
+        app.set_video_thumbnail(slint::Image::default());
         app.set_video_state(state::LOADING);
         self.refresh_next();
 
@@ -235,6 +236,13 @@ impl<S: MuxerService + 'static> Controller<S> {
                 Ok(video) => {
                     app.set_video_title(video.title.clone().into());
                     app.set_video_meta(video_meta(&video).into());
+                    // サムネイルは表示のためだけなので、読み込めなければ出さない
+                    let thumbnail = video
+                        .thumbnail
+                        .as_ref()
+                        .and_then(|path| slint::Image::load_from_path(path).ok())
+                        .unwrap_or_default();
+                    app.set_video_thumbnail(thumbnail);
                     app.set_video_state(state::READY);
                     let mut s = this.state.borrow_mut();
                     s.video_url = Some(url);

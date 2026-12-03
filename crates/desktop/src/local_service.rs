@@ -10,14 +10,14 @@ use std::sync::{Arc, Mutex};
 use audio_swapper_core::binary::{Toolset, default_bin_dir};
 use audio_swapper_core::install::ReleaseAssets;
 use audio_swapper_core::install::http::HttpRemote;
-use audio_swapper_core::install::update::ensure_tools;
+use audio_swapper_core::install::update::{Remote, ensure_tools};
 use audio_swapper_core::loudness::normalization_gain_db;
 use audio_swapper_core::muxer::MuxOptions;
 use audio_swapper_core::pipeline::{
     download_reference_audio, estimate_offset, load_waveform, swap_audio_with_info,
 };
 use audio_swapper_core::runner::Runner;
-use audio_swapper_core::ytdlp::VideoInfo;
+use audio_swapper_core::ytdlp::{VideoInfo, select_thumbnail};
 use audio_swapper_service::{
     AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, OffsetEstimate,
     ServiceError, ToolsEvent, ToolsReport, VideoPreview, Waveform,
@@ -112,7 +112,8 @@ impl MuxerService for LocalService {
                     .fetch_info(&url)
                     .await
                     .map_err(|e| ServiceError::new(ErrorKind::VideoInfo, e))?;
-                let preview = video_preview(&info);
+                let mut preview = video_preview(&info);
+                preview.thumbnail = download_card_thumbnail(&info).await;
                 *lock(&last_info) = Some((url, info));
                 Ok(preview)
             },
@@ -297,6 +298,38 @@ impl MuxerService for LocalService {
         );
         async move { flatten(result.await) }
     }
+}
+
+/// 入力画面のカードに出すサムネイルをダウンロードする。表示のためだけなので、失敗しても `None`。
+/// 同じ動画のものが残っていれば使い回す
+async fn download_card_thumbnail(info: &VideoInfo) -> Option<PathBuf> {
+    let url = select_thumbnail(info)?;
+    let dir = thumbnail_dir(&std::env::temp_dir());
+    std::fs::create_dir_all(&dir).ok()?;
+    // 拡張子は URL の末尾（問い合わせ部分を除く）から取る
+    let extension = url
+        .split(['?', '#'])
+        .next()
+        .and_then(|path| path.rsplit_once('.'))
+        .map(|(_, ext)| ext)
+        .filter(|ext| ext.chars().all(|c| c.is_ascii_alphanumeric()))
+        .unwrap_or("jpg");
+    // 動画の ID はファイル名に使える文字だけにする
+    let id: String = info
+        .id
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '-' || *c == '_')
+        .collect();
+    let dest = dir.join(format!("input-{id}.{extension}"));
+    if !dest.exists() {
+        let remote = HttpRemote::new().ok()?;
+        if remote.download(url, &dest, |_, _| {}).await.is_err() {
+            // 途中までのファイルを次回に使い回さないよう消す
+            let _ = std::fs::remove_file(&dest);
+            return None;
+        }
+    }
+    Some(dest)
 }
 
 /// 完成した動画の中ほどの1コマをサムネイルとして書き出す。失敗したら `None`

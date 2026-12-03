@@ -147,6 +147,7 @@ mod tests {
             width: Some(1920),
             height: Some(1080),
             fps: Some(60.0),
+            thumbnail: None,
         }
     }
 

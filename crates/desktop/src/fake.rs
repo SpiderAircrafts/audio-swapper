@@ -22,6 +22,22 @@ pub struct FakeService {
     alignment_calls: AtomicU8,
 }
 
+/// 偽のサムネイル（夜の街を思わせるグラデーションの 16:9 画像）。書き出せなければ `None`
+fn fake_thumbnail() -> Option<PathBuf> {
+    let dir = crate::output::thumbnail_dir(&std::env::temp_dir());
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("preview-thumbnail.svg");
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#1b2a5a"/><stop offset="0.6" stop-color="#7a2a6e"/><stop offset="1" stop-color="#f5b100"/>
+</linearGradient></defs>
+<rect width="320" height="180" fill="url(#g)"/>
+<circle cx="240" cy="60" r="28" fill="#ffffff" fill-opacity="0.5"/>
+</svg>"##;
+    std::fs::write(&path, svg).ok()?;
+    Some(path)
+}
+
 /// 偽の元動画の音声は、音源より 1.2 秒遅れて同じ内容が始まる（自動で合わせると +57,600 標本）
 const FAKE_REFERENCE_DELAY_PEAKS: usize = 120;
 
@@ -121,6 +137,7 @@ impl MuxerService for FakeService {
                     width: Some(1920),
                     height: Some(1080),
                     fps: Some(60.0),
+                    thumbnail: fake_thumbnail(),
                 })
             },
             |_| {},

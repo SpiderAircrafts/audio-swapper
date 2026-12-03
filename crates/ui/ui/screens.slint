@@ -125,6 +125,8 @@ export component InputScreen inherits ScreenCard {
     in property <int> video-state;
     in property <string> video-title;
     in property <string> video-meta;
+    // 動画カードの右側に出すサムネイル（無ければ出さない）
+    in property <image> video-thumbnail;
     // 音源: 0=未指定 1=解析中 2=解析済み 3=失敗
     in property <int> audio-state;
     in property <string> audio-name;
@@ -227,8 +229,10 @@ export component InputScreen inherits ScreenCard {
                     }
                 }
 
-                // 動画情報カード（右上の ✕ で URL を取り消す）
+                // 動画情報カード（右上の ✕ で URL を取り消す。右側にサムネイル）
                 video-card := Rectangle {
+                    property <bool> has-thumbnail: root.video-state == 2 && root.video-thumbnail.width > 0;
+                    property <length> thumbnail-width: 86px;
                     y: url-row.y + url-column.row-height + url-column.gap;
                     height: url-column.card-height;
                     opacity: 0;
@@ -247,7 +251,8 @@ export component InputScreen inherits ScreenCard {
                     ]
                     HorizontalLayout {
                         padding: 12px;
-                        padding-right: 40px;
+                        // 右上の ✕ と、あればサムネイルを避ける
+                        padding-right: 40px + (video-card.has-thumbnail ? video-card.thumbnail-width + 8px : 0px);
                         spacing: 12px;
                         Rectangle {
                             width: 40px;
@@ -271,6 +276,20 @@ export component InputScreen inherits ScreenCard {
                                 font-size: Theme.small-size;
                                 overflow: elide;
                             }
+                        }
+                    }
+                    if video-card.has-thumbnail: Rectangle {
+                        x: parent.width - 40px - self.width;
+                        y: (parent.height - self.height) / 2;
+                        width: video-card.thumbnail-width;
+                        height: self.width * 9 / 16;
+                        border-radius: 6px;
+                        clip: true;
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: root.video-thumbnail;
+                            image-fit: cover;
                         }
                     }
                     CornerClose {

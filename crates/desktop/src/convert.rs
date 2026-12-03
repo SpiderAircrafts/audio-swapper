@@ -89,10 +89,11 @@ pub fn video_preview(info: &VideoInfo) -> VideoPreview {
         width: selected.and_then(|f| f.width),
         height: selected.and_then(|f| f.height),
         fps: selected.and_then(|f| f.fps),
+        // 画像のダウンロードは呼び出し側で行う
+        thumbnail: None,
     }
 }
 
-/// 音声の解析結果を入力画面での確認用の概要へ変換する。
 /// 音声の解析結果と波形（10ms ごとの振幅の最大）を、入力画面の確認用の概要へ変換する。
 pub fn audio_preview(
     path: &Path,
@@ -287,6 +288,7 @@ mod tests {
                 width: Some(3840),
                 height: Some(2160),
                 fps: Some(60.0),
+                thumbnail: None,
             }
         );
     }
