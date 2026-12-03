@@ -66,6 +66,35 @@ fn output_template(out_dir: &Path) -> PathBuf {
     Path::new(&escaped).join("video.%(ext)s")
 }
 
+/// ダウンロードの進捗行の目印。yt-dlp の他の出力と区別するため、`--progress-template` で付ける
+const PROGRESS_MARKER: &str = "AUDIOSWAPPER_PROGRESS";
+
+/// yt-dlp のダウンロードの進捗。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DownloadProgress {
+    pub downloaded: u64,
+    /// 総バイト数。事前に分からない場合は推定値、それも無ければ `None`
+    pub total: Option<u64>,
+}
+
+/// [`download_args`] で出力させた進捗行を読み取る。進捗行でなければ `None`。
+///
+/// 行の書式は `目印 受信済み 総量 総量の推定値`（不明な値は "NA"）
+pub fn parse_download_progress(line: &str) -> Option<DownloadProgress> {
+    let mut fields = line.split_whitespace();
+    if fields.next()? != PROGRESS_MARKER {
+        return None;
+    }
+    let mut number = || fields.next().and_then(|v| v.parse::<u64>().ok());
+    let downloaded = number()?;
+    let total = number();
+    let estimate = number();
+    Some(DownloadProgress {
+        downloaded,
+        total: total.or(estimate),
+    })
+}
+
 /// 動画情報（JSON）を取得する yt-dlp の引数を組み立てる。
 pub fn info_args(tools: &Toolset, url: &str) -> Vec<OsString> {
     let mut args = isolation_args(tools);
@@ -639,5 +668,42 @@ mod tests {
         let info = parse_video_info(json).unwrap();
 
         assert_eq!(info.channel.as_deref(), Some("uploader name"));
+    }
+
+    #[test]
+    fn ダウンロードの進捗行から受信済みと総バイト数を読み取る() {
+        // 実際の yt-dlp の出力（--progress-template で書式を指定したもの）
+        let progress = parse_download_progress("AUDIOSWAPPER_PROGRESS 1024 10007170 NA");
+
+        assert_eq!(
+            progress,
+            Some(DownloadProgress {
+                downloaded: 1024,
+                total: Some(10_007_170),
+            })
+        );
+    }
+
+    #[test]
+    fn 総バイト数が不明なら推定値を使う() {
+        // DASH の分割配信などでは総量が事前に分からず、推定値だけが出る
+        let progress = parse_download_progress("AUDIOSWAPPER_PROGRESS 2048 NA 50000");
+
+        assert_eq!(progress.unwrap().total, Some(50_000));
+    }
+
+    #[test]
+    fn 総バイト数も推定値も不明なら総量なしとする() {
+        let progress = parse_download_progress("AUDIOSWAPPER_PROGRESS 2048 NA NA");
+
+        assert_eq!(progress.unwrap().total, None);
+    }
+
+    #[test]
+    fn 進捗行以外は無視する() {
+        assert_eq!(
+            parse_download_progress("[download] Destination: C:/work/video.webm"),
+            None
+        );
     }
 }
