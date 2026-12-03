@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, ToggleSwitch, ProgressBackdrop } from "widgets.slint";
+import { PillButton, ToggleSwitch, ProgressBackdrop, Wave } from "widgets.slint";
 
 // 画面1枚分のカード。上部にタイトル、その下にコンテンツを置く
 export component ScreenCard inherits Rectangle {
@@ -130,6 +130,8 @@ export component InputScreen inherits ScreenCard {
     in property <string> audio-name;
     in property <string> audio-meta;
     in property <[string]> audio-warnings;
+    // 音源カードに出す小さな波形（Path の命令）
+    in property <string> audio-wave-path;
     in-out property <bool> upscale;
 
     callback url-confirmed(string);
@@ -340,6 +342,11 @@ export component InputScreen inherits ScreenCard {
                                     font-size: Theme.small-size;
                                     overflow: elide;
                                 }
+                            }
+                            if root.audio-state == 2 && root.audio-wave-path != "": Wave {
+                                width: 140px;
+                                commands: root.audio-wave-path;
+                                fill: Theme.accent-audio.with-alpha(0.8);
                             }
                         }
                         for warning in root.audio-warnings: HorizontalLayout {

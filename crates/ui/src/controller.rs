@@ -44,6 +44,9 @@ mod auto {
     pub const NOT_FOUND: i32 = 2;
 }
 
+/// 音源カードの小さな波形の列数（幅 140px に足りる程度）
+const CARD_WAVE_COLUMNS: usize = 200;
+
 /// 位置合わせ画面の目印のハンドルの最初の位置（動画の長さに対する割合）
 const INITIAL_HANDLE_RATIO: f32 = 0.1;
 
@@ -300,6 +303,8 @@ impl<S: MuxerService + 'static> Controller<S> {
                         .map(|w| warning_text(&app, w))
                         .collect();
                     app.set_audio_warnings(ModelRc::new(VecModel::from(warnings)));
+                    let card_wave = columns(&audio.waveform.peaks, CARD_WAVE_COLUMNS);
+                    app.set_audio_wave_path(path_commands(&card_wave).into());
                     app.set_audio_state(state::READY);
                     let mut s = this.state.borrow_mut();
                     s.audio = Some(path);

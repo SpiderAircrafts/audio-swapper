@@ -44,6 +44,7 @@ export component AppWindow inherits Window {
     in property <string> audio-name;
     in property <string> audio-meta;
     in property <[string]> audio-warnings;
+    in property <string> audio-wave-path;
     in-out property <bool> upscale;
     in property <bool> next-ready;
     // 位置合わせ（各値の意味は AlignScreen を参照）
@@ -168,6 +169,7 @@ export component AppWindow inherits Window {
         audio-name: root.audio-name;
         audio-meta: root.audio-meta;
         audio-warnings: root.audio-warnings;
+        audio-wave-path: root.audio-wave-path;
         upscale <=> root.upscale;
         url-confirmed(url) => { root.url-confirmed(url); }
         paste-requested => { root.paste-requested(); }

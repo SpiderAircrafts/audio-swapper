@@ -101,6 +101,13 @@ export component ToggleSwitch inherits Rectangle {
     }
 }
 
+// 波形1本（上下対称の図形）。命令は Rust 側で作り、表示域 1000 x 2 を要素の大きさへ伸縮させる
+export component Wave inherits Path {
+    viewbox-width: 1000;
+    viewbox-height: 2;
+    fit: fill;
+}
+
 // チェックボックス（角丸四角の枠。ON で青く塗り、白いチェックを描く）。文字を押しても切り替わる
 export component CheckBox inherits Rectangle {
     in property <string> text;

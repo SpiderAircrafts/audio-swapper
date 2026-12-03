@@ -1,18 +1,11 @@
 import { Theme } from "theme.slint";
-import { PillButton, CheckBox } from "widgets.slint";
+import { PillButton, CheckBox, Wave } from "widgets.slint";
 import { ScreenCard } from "screens.slint";
 import { Format } from "format.slint";
 
 // 出力のサンプルレート。ずらす量（標本数）と秒の換算に使う
 global Rate {
     out property <float> samples-per-sec: 48000;
-}
-
-// 波形1本（上下対称の図形）。命令は Rust 側で作り、表示域 1000 x 2 を要素の大きさへ伸縮させる
-component Wave inherits Path {
-    viewbox-width: 1000;
-    viewbox-height: 2;
-    fit: fill;
 }
 
 // 波形を置く帯（元動画・音源）。目印のハンドルより左は斜線にする。
