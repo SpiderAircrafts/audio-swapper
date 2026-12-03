@@ -4,6 +4,7 @@
 //! 出力先）をそれぞれテストしたうえで、画面からの手動確認とする。
 
 use std::future::Future;
+use std::path::{Path, PathBuf};
 
 use audio_swapper_core::binary::{Toolset, default_bin_dir};
 use audio_swapper_core::install::ReleaseAssets;
@@ -13,14 +14,15 @@ use audio_swapper_core::muxer::MuxOptions;
 use audio_swapper_core::pipeline::swap_audio;
 use audio_swapper_core::runner::Runner;
 use audio_swapper_service::{
-    JobEvent, JobOutput, JobRequest, MuxerService, ServiceError, ToolsEvent, ToolsReport,
+    AudioPreview, JobEvent, JobOutput, JobRequest, MuxerService, ServiceError, ToolsEvent,
+    ToolsReport, VideoPreview,
 };
 use tokio::runtime::Runtime;
 use tokio::task::JoinError;
 
-use crate::background::run_in_background;
-use crate::convert::{job_event, tools_event, tools_report};
-use crate::output::{output_dir, timestamped_output};
+use crate::background::{Notifier, run_in_background};
+use crate::convert::{audio_preview, job_event, tools_event, tools_report, video_preview};
+use crate::output::{output_dir, thumbnail_dir, timestamped_output};
 
 /// core を同一プロセスで呼び出すデスクトップ版の実装。
 pub struct LocalService {
@@ -71,6 +73,47 @@ impl MuxerService for LocalService {
         async move { flatten(result.await) }
     }
 
+    fn inspect_video(
+        &self,
+        url: String,
+    ) -> impl Future<Output = Result<VideoPreview, ServiceError>> {
+        let runner = Runner::new(self.tools.clone());
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                runner
+                    .fetch_info(&url)
+                    .await
+                    .map(|info| video_preview(&info))
+                    .map_err(|e| format!("動画の情報を取得できません: {e}"))
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
+    }
+
+    fn inspect_audio(
+        &self,
+        path: PathBuf,
+    ) -> impl Future<Output = Result<AudioPreview, ServiceError>> {
+        let runner = Runner::new(self.tools.clone());
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                let size = std::fs::metadata(&path)
+                    .map_err(|e| format!("音声ファイルを読めません: {e}"))?
+                    .len();
+                let audio = runner
+                    .probe_audio(&path)
+                    .await
+                    .map_err(|e| format!("音声ファイルとして読み取れません: {e}"))?;
+                Ok(audio_preview(&path, size, &audio))
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
+    }
+
     fn run(
         &self,
         request: JobRequest,
@@ -94,8 +137,9 @@ impl MuxerService for LocalService {
                     upscale: options.upscale,
                     normalize: options.normalize,
                 };
-                swap_audio(
-                    &Runner::new(tools),
+                let runner = Runner::new(tools);
+                let path = swap_audio(
+                    &runner,
                     &url,
                     &audio,
                     &mux_options,
@@ -105,13 +149,28 @@ impl MuxerService for LocalService {
                     },
                 )
                 .await
-                .map(|path| JobOutput { path })
-                .map_err(|e| e.to_string())
+                .map_err(|e| e.to_string())?;
+                // サムネイルは表示のためだけのものなので、作れなくても処理は成功とする
+                let thumbnail = make_thumbnail(&runner, &path, &temp_dir).await;
+                Ok(JobOutput { path, thumbnail })
             },
             on_event,
         );
         async move { flatten(result.await) }
     }
+}
+
+/// 完成した動画の中ほどの1コマをサムネイルとして書き出す。失敗したら `None`
+async fn make_thumbnail(runner: &Runner, video: &Path, temp_dir: &Path) -> Option<PathBuf> {
+    let duration = runner.probe_video(video).await.ok()?.duration_secs;
+    let dir = thumbnail_dir(temp_dir);
+    std::fs::create_dir_all(&dir).ok()?;
+    let dest = dir.join(video.with_extension("png").file_name()?);
+    runner
+        .extract_thumbnail(video, duration / 2.0, &dest)
+        .await
+        .ok()?;
+    Some(dest)
 }
 
 /// 背景の処理の結果（panic を含む）を service のエラーにまとめる。

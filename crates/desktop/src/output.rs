@@ -13,6 +13,12 @@ pub fn output_dir(temp_dir: &Path) -> PathBuf {
     temp_dir.join("audio-swapper").join("output")
 }
 
+/// 完了画面に表示するサムネイル画像を置くフォルダ。
+/// 成果物と分けるのは、ドラッグして使う成果物のフォルダを散らかさないため
+pub fn thumbnail_dir(temp_dir: &Path) -> PathBuf {
+    temp_dir.join("audio-swapper").join("thumbnails")
+}
+
 /// `temp_dir`（通常は `std::env::temp_dir()`）配下の出力パス。
 /// 同名の成果物で上書きしないよう、作成時刻を名前に含める
 pub fn timestamped_output(
@@ -47,5 +53,13 @@ mod tests {
                 .join("output")
                 .join("タイトル_20261202-153005.mkv")
         );
+    }
+
+    #[test]
+    fn サムネイルは成果物とは別のフォルダに置く() {
+        let temp = Path::new("tmp");
+
+        assert_ne!(thumbnail_dir(temp), output_dir(temp));
+        assert!(thumbnail_dir(temp).starts_with(temp.join("audio-swapper")));
     }
 }

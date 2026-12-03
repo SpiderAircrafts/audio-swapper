@@ -17,6 +17,18 @@ pub trait MuxerService {
         on_event: impl FnMut(ToolsEvent) + 'static,
     ) -> impl Future<Output = Result<ToolsReport, ServiceError>>;
 
+    /// 元動画の情報を取得する。URL の入力直後に、処理を始める前の確認として表示する
+    fn inspect_video(
+        &self,
+        url: String,
+    ) -> impl Future<Output = Result<VideoPreview, ServiceError>>;
+
+    /// 差し替える音声の情報を取得する。音源の指定直後に表示する
+    fn inspect_audio(
+        &self,
+        path: PathBuf,
+    ) -> impl Future<Output = Result<AudioPreview, ServiceError>>;
+
     /// 音源を差し替えた動画を作る。
     ///
     /// 返された Future を破棄すると処理を中断する（キャンセル）。実行中の外部ツールも停止する
@@ -41,6 +53,27 @@ pub struct JobRequest {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct JobOutput {
     pub path: PathBuf,
+    /// 完了画面に表示するサムネイル画像。作れなかった場合は `None`
+    pub thumbnail: Option<PathBuf>,
+}
+
+/// 元動画の情報（入力画面での確認用）。解像度・fps は結合に使う映像のもの
+#[derive(Debug, Clone, PartialEq)]
+pub struct VideoPreview {
+    pub title: String,
+    pub channel: Option<String>,
+    pub duration_secs: Option<f64>,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+    pub fps: Option<f64>,
+}
+
+/// 差し替える音声の情報（入力画面での確認用）。
+#[derive(Debug, Clone, PartialEq)]
+pub struct AudioPreview {
+    pub file_name: String,
+    pub duration_secs: f64,
+    pub size_bytes: u64,
 }
 
 /// 処理の進行状況の通知。

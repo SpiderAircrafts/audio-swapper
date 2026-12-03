@@ -2,8 +2,13 @@
 
 use audio_swapper_core::install::update::{EnsureReport, InstallEvent};
 use audio_swapper_core::pipeline::{Event, Warning};
-use audio_swapper_core::probe::AudioWarning;
-use audio_swapper_service::{JobEvent, JobWarning, ToolsEvent, ToolsReport, VideoSummary};
+use std::path::Path;
+
+use audio_swapper_core::probe::{AudioWarning, SourceAudio};
+use audio_swapper_core::ytdlp::{VideoInfo, select_best_video};
+use audio_swapper_service::{
+    AudioPreview, JobEvent, JobWarning, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
+};
 
 /// 処理の進行状況を変換する。`normalize` は浮動小数点 PCM の警告の文面を決めるのに使う
 pub fn job_event(event: Event, normalize: bool) -> JobEvent {
@@ -56,6 +61,32 @@ pub fn tools_report(report: EnsureReport) -> ToolsReport {
     ToolsReport {
         updated: report.installed.iter().map(ToString::to_string).collect(),
         check_failed: report.check_failed,
+    }
+}
+
+/// 動画情報を入力画面での確認用の概要へ変換する。
+/// 解像度・fps は、元動画の最高画質ではなく実際に結合に使う映像のものを示す
+pub fn video_preview(info: &VideoInfo) -> VideoPreview {
+    let selected = select_best_video(&info.formats).map(|s| s.format);
+    VideoPreview {
+        title: info.title.clone(),
+        channel: info.channel.clone(),
+        duration_secs: info.duration,
+        width: selected.and_then(|f| f.width),
+        height: selected.and_then(|f| f.height),
+        fps: selected.and_then(|f| f.fps),
+    }
+}
+
+/// 音声の解析結果を入力画面での確認用の概要へ変換する。
+pub fn audio_preview(path: &Path, size_bytes: u64, audio: &SourceAudio) -> AudioPreview {
+    AudioPreview {
+        file_name: path
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default(),
+        duration_secs: audio.duration_secs,
+        size_bytes,
     }
 }
 
@@ -162,6 +193,51 @@ mod tests {
             ToolsReport {
                 updated: vec!["yt-dlp".into(), "deno".into()],
                 check_failed: Some("オフライン".into()),
+            }
+        );
+    }
+
+    #[test]
+    fn 動画情報を確認用の概要へ変換し_解像度とfpsは結合に使う映像のものにする() {
+        // 実際の yt-dlp 出力（4K 60fps HDR 動画）から作ったフィクスチャ
+        let info = audio_swapper_core::ytdlp::parse_video_info(include_str!(
+            "../../core/tests/fixtures/ytdlp/4k60_hdr.json"
+        ))
+        .unwrap();
+
+        let preview = video_preview(&info);
+
+        assert_eq!(
+            preview,
+            VideoPreview {
+                title: "(fixture) 4K 60fps HDR sample".into(),
+                channel: None,
+                duration_secs: Some(314.0),
+                width: Some(3840),
+                height: Some(2160),
+                fps: Some(60.0),
+            }
+        );
+    }
+
+    #[test]
+    fn 音声の解析結果を確認用の概要へ変換する() {
+        let audio = audio_swapper_core::probe::SourceAudio {
+            codec: "pcm_s24le".into(),
+            container: "wav".into(),
+            sample_rate: Some(48000),
+            bit_depth: Some(24),
+            duration_secs: 40.0,
+        };
+
+        let preview = audio_preview(std::path::Path::new("D:/mix/歌.wav"), 8_420_000, &audio);
+
+        assert_eq!(
+            preview,
+            AudioPreview {
+                file_name: "歌.wav".into(),
+                duration_secs: 40.0,
+                size_bytes: 8_420_000,
             }
         );
     }
