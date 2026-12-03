@@ -109,6 +109,9 @@ export component AlignScreen inherits ScreenCard {
     property <length> handle-x: root.track-width * clamp(root.handle-ratio, 0, 1);
 
     // 縦の配置: 操作の行 → 時間の目盛り → 波形2段 → 微調整の行
+    // 内容の上端。タイトルの下の余白を、ウィンドウの上端からタイトルまでの余白と同じくらいにする
+    // （上の行の部品は小さく、他の画面と同じ位置から始めるとタイトルに詰まって見えるため）
+    property <length> content-top: Theme.top-area + 12px;
     // 上の行（戻る・ノーマライズ・試聴）は、名前を下に添えた再生ボタンが収まる高さにする
     property <length> top-row-height: 48px;
     // 下の行（ノーマライズ・微調整・リセット）は、丸いボタンが収まる高さにする
@@ -123,7 +126,7 @@ export component AlignScreen inherits ScreenCard {
     // 上の行と時間の目盛り、波形と下の行の間の余白
     property <length> top-gap: 20px;
     property <length> bottom-gap: 28px;
-    property <length> ruler-y: Theme.top-area + root.top-row-height + root.top-gap;
+    property <length> ruler-y: root.content-top + root.top-row-height + root.top-gap;
     property <length> ruler-height: 20px;
     property <length> bottom-row-y: root.height - Theme.bottom-area - root.bottom-block-height;
     property <length> lanes-height: root.bottom-row-y - root.bottom-gap - root.ruler-y - root.ruler-height;
@@ -162,7 +165,7 @@ export component AlignScreen inherits ScreenCard {
     // レイアウトの外に置く部品は、幅を中身に合わせて決める（決めないと親の幅いっぱいになる）
     back-button := PillButton {
         x: Theme.side-padding;
-        y: Theme.top-area + (root.top-row-height - self.height) / 2;
+        y: root.content-top + (root.top-row-height - self.height) / 2;
         width: self.min-width;
         icon: 4;
         text: @tr("align.back");
@@ -172,7 +175,7 @@ export component AlignScreen inherits ScreenCard {
     // 右から「混ぜ具合のゲージ」「左右に分ける」の順に、右端へ寄せる
     preview-group := HorizontalLayout {
         x: Theme.side-padding + root.track-width - self.width;
-        y: Theme.top-area;
+        y: root.content-top;
         width: self.preferred-width;
         height: root.top-row-height;
         spacing: root.preview-spacing;
@@ -210,7 +213,7 @@ export component AlignScreen inherits ScreenCard {
         x: max(
             back-button.x + back-button.width + 12px,
             min((root.width - self.width) / 2, preview-group.x - root.preview-spacing - self.width));
-        y: Theme.top-area + (root.top-row-height - self.height) / 2;
+        y: root.content-top + (root.top-row-height - self.height) / 2;
         width: self.min-width;
         icon: root.playing ? 6 : 5;
         text: root.preview-preparing ? @tr("align.preview.preparing")
