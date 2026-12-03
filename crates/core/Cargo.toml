@@ -19,6 +19,7 @@ base16ct.workspace = true
 zip.workspace = true
 tar.workspace = true
 lzma-rs.workspace = true
+rustfft.workspace = true
 tokio = { workspace = true, features = ["process", "io-util", "macros", "fs"] }
 
 [dev-dependencies]

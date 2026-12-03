@@ -80,3 +80,6 @@ version = "3"
 
 [workspace.dependencies.rfd]
 version = "0.18"
+
+[workspace.dependencies.rustfft]
+version = "6"
