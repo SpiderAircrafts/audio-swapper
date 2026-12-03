@@ -5,5 +5,6 @@
 pub mod controller;
 pub mod format;
 pub mod progress;
+pub mod waveform;
 
 slint::include_modules!();

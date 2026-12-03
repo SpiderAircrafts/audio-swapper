@@ -99,6 +99,24 @@ pub fn is_toast_warning(warning: &JobWarning) -> bool {
     matches!(warning, JobWarning::MuxedFallback)
 }
 
+/// 音源をずらす量（標本数）を、3桁ごとに区切って表す。遅らせる（正の）場合は "+" を付ける
+pub fn signed_samples(samples: i64) -> String {
+    let digits = samples.unsigned_abs().to_string();
+    let mut grouped = String::new();
+    for (i, c) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            grouped.push(',');
+        }
+        grouped.push(c);
+    }
+    let sign = match samples.signum() {
+        1 => "+",
+        -1 => "-",
+        _ => "",
+    };
+    format!("{sign}{grouped}")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -225,5 +243,13 @@ mod tests {
         assert!(!is_toast_warning(&JobWarning::LossyAudio {
             codec: "mp3".into()
         }));
+    }
+
+    #[test]
+    fn ずらす量は3桁ごとに区切り_遅らせるなら正の符号を付ける() {
+        assert_eq!(signed_samples(60_001), "+60,001");
+        assert_eq!(signed_samples(-480), "-480");
+        assert_eq!(signed_samples(-1_234_567), "-1,234,567");
+        assert_eq!(signed_samples(0), "0");
     }
 }
