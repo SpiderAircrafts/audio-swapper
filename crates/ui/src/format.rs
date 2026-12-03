@@ -3,7 +3,7 @@
 //! 日本語の文言は翻訳ファイル（translations/）に置き、ここでは数値の書式と、
 //! どの文言を出すか（段階の種類）だけを決める。
 
-use audio_swapper_service::{AudioPreview, JobEvent, ToolsEvent, VideoPreview};
+use audio_swapper_service::{AudioPreview, JobEvent, JobWarning, ToolsEvent, VideoPreview};
 
 /// 長さ（秒）を `mm:ss`（1時間以上は `h:mm:ss`）で表す。秒未満は切り捨てる
 pub fn duration(secs: f64) -> String {
@@ -91,6 +91,12 @@ pub fn tools_status(event: &ToolsEvent) -> Option<Status> {
         ToolsEvent::Downloading { name } => Some(Status::ToolsDownloading { name: name.clone() }),
         ToolsEvent::Planned { .. } | ToolsEvent::Progress { .. } => None,
     }
+}
+
+/// 処理中の警告をトーストで知らせるか。音源の形式の警告は解析した時点で音源カードに
+/// 出しているため重ねて出さず、処理を始めてから分かる映像の警告だけを知らせる
+pub fn is_toast_warning(warning: &JobWarning) -> bool {
+    matches!(warning, JobWarning::MuxedFallback)
 }
 
 #[cfg(test)]
@@ -206,5 +212,17 @@ mod tests {
                 name: "ffmpeg".into()
             })
         );
+    }
+
+    #[test]
+    fn 処理中の警告のうち音源カードに出していないものだけをトーストで知らせる() {
+        use audio_swapper_service::JobWarning;
+        // 映像の画質の警告は処理を始めてからしか分からないため、トーストで知らせる
+        assert!(is_toast_warning(&JobWarning::MuxedFallback));
+        // 音源の形式の警告は、解析した時点で音源カードに出しているため重ねて出さない
+        assert!(!is_toast_warning(&JobWarning::SampleRate { actual: 44100 }));
+        assert!(!is_toast_warning(&JobWarning::LossyAudio {
+            codec: "mp3".into()
+        }));
     }
 }
