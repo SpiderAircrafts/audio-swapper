@@ -35,14 +35,18 @@ export component PillButton inherits Rectangle {
     in property <string> text;
     in property <int> icon;
     in property <bool> enabled: true;
+    // 画面の主な操作（自動で合わせる など）。青く塗って目立たせる
+    in property <bool> primary;
     in property <length> font-size: Theme.button-size;
     callback clicked;
 
-    // 窓操作ボタンと同様、ホバーされるまでは枠も背景も出さない
+    // 主な操作以外は、窓操作ボタンと同様にホバーされるまで枠も背景も出さない
     height: 34px;
     min-width: row.preferred-width + 32px;
     border-radius: 10px;
-    background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent;
+    background: root.primary
+        ? (!enabled ? Theme.button-primary : touch.pressed ? Theme.button-primary-pressed : touch.has-hover ? Theme.button-primary-hover : Theme.button-primary)
+        : (!enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent);
     animate background { duration: 120ms; }
     opacity: enabled ? 1 : 0.4;
     row := HorizontalLayout {

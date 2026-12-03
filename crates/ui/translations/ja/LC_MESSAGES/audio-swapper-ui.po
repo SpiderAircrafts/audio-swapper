@@ -90,6 +90,9 @@ msgstr "元動画の音声を取得できませんでした"
 msgid "align.offset {0}"
 msgstr "{0} samples"
 
+msgid "align.nudge.minus100"
+msgstr "−100"
+
 msgid "align.nudge.minus10"
 msgstr "−10"
 
@@ -101,6 +104,9 @@ msgstr "+1"
 
 msgid "align.nudge.plus10"
 msgstr "+10"
+
+msgid "align.nudge.plus100"
+msgstr "+100"
 
 msgid "align.preview.play"
 msgstr "再生"
