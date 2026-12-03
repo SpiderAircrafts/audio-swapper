@@ -128,6 +128,12 @@ msgstr "音声ファイルとして読み取れません: {0}"
 msgid "error.output-dir {0}"
 msgstr "出力先のフォルダを作成できません: {0}"
 
+msgid "error.reference-audio {0}"
+msgstr "元動画の音声を取得できません: {0}"
+
+msgid "error.alignment {0}"
+msgstr "自動の位置合わせに失敗しました: {0}"
+
 msgid "error.job {0}"
 msgstr "作成に失敗しました: {0}"
 

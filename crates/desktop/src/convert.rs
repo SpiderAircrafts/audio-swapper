@@ -5,9 +5,11 @@ use audio_swapper_core::pipeline::{Event, Warning};
 use std::path::Path;
 
 use audio_swapper_core::probe::{AudioWarning, SourceAudio, audio_warnings};
+use audio_swapper_core::waveform::PEAKS_PER_SEC;
 use audio_swapper_core::ytdlp::{VideoInfo, select_best_video};
 use audio_swapper_service::{
     AudioPreview, JobEvent, JobWarning, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
+    Waveform,
 };
 
 /// 処理の進行状況を変換する。`normalize` は浮動小数点 PCM の警告の文面を決めるのに使う
@@ -91,7 +93,13 @@ pub fn video_preview(info: &VideoInfo) -> VideoPreview {
 }
 
 /// 音声の解析結果を入力画面での確認用の概要へ変換する。
-pub fn audio_preview(path: &Path, size_bytes: u64, audio: &SourceAudio) -> AudioPreview {
+/// 音声の解析結果と波形（10ms ごとの振幅の最大）を、入力画面の確認用の概要へ変換する。
+pub fn audio_preview(
+    path: &Path,
+    size_bytes: u64,
+    audio: &SourceAudio,
+    peaks: Vec<f32>,
+) -> AudioPreview {
     AudioPreview {
         file_name: path
             .file_name()
@@ -104,6 +112,15 @@ pub fn audio_preview(path: &Path, size_bytes: u64, audio: &SourceAudio) -> Audio
             .into_iter()
             .map(|w| job_warning(Warning::Audio(w), true))
             .collect(),
+        waveform: waveform(peaks),
+    }
+}
+
+/// 10ms ごとの振幅の最大を、表示用の波形へ変換する。
+pub fn waveform(peaks: Vec<f32>) -> Waveform {
+    Waveform {
+        peaks,
+        peaks_per_sec: PEAKS_PER_SEC,
     }
 }
 
@@ -276,7 +293,12 @@ mod tests {
             duration_secs: 40.0,
         };
 
-        let preview = audio_preview(std::path::Path::new("D:/mix/歌.wav"), 8_420_000, &audio);
+        let preview = audio_preview(
+            std::path::Path::new("D:/mix/歌.wav"),
+            8_420_000,
+            &audio,
+            vec![0.5, 0.25],
+        );
 
         assert_eq!(
             preview,
@@ -285,6 +307,11 @@ mod tests {
                 duration_secs: 40.0,
                 size_bytes: 8_420_000,
                 warnings: vec![],
+                // 波形は 10ms ごとの振幅の最大
+                waveform: Waveform {
+                    peaks: vec![0.5, 0.25],
+                    peaks_per_sec: 100,
+                },
             }
         );
     }
@@ -300,7 +327,7 @@ mod tests {
             duration_secs: 40.0,
         };
 
-        let preview = audio_preview(std::path::Path::new("mix.wav"), 1, &audio);
+        let preview = audio_preview(std::path::Path::new("mix.wav"), 1, &audio, vec![]);
 
         assert_eq!(
             preview.warnings,

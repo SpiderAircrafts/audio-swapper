@@ -3,11 +3,12 @@
 
 use std::future::Future;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use audio_swapper_service::{
     AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, JobWarning, MuxerService,
-    ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
+    ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary, Waveform,
 };
 use tokio::runtime::Runtime;
 use tokio::time::sleep;
@@ -17,6 +18,31 @@ use crate::output::output_dir;
 
 pub struct FakeService {
     runtime: Runtime,
+    /// 自動の位置合わせの結果を、提案できる・できないで交互に返すための状態
+    alignment_found: AtomicBool,
+}
+
+/// 偽の元動画の音声は、音源より 1.2 秒遅れて同じ内容が始まる（自動で合わせると +57,600 標本）
+const FAKE_REFERENCE_DELAY_PEAKS: usize = 120;
+
+/// 偽の波形（10ms ごと）。`delay` 区間だけ遅れて同じ内容が始まる
+fn fake_waveform(len: usize, delay: usize) -> Waveform {
+    let peaks = (0..len)
+        .map(|i| {
+            let Some(k) = i.checked_sub(delay) else {
+                return 0.02;
+            };
+            // ゆっくり変わる音量に、0.5 秒ごとの拍と細かな揺らぎを重ねる
+            let swell = 0.35 + 0.25 * (k as f32 * 0.013).sin().abs();
+            let beat = if k % 50 < 4 { 0.3 } else { 0.0 };
+            let jitter = ((k as f32 * 12.9898).sin() * 43_758.547).fract().abs() * 0.15;
+            (swell + beat + jitter).min(1.0)
+        })
+        .collect();
+    Waveform {
+        peaks,
+        peaks_per_sec: 100,
+    }
 }
 
 impl FakeService {
@@ -26,6 +52,7 @@ impl FakeService {
                 .enable_time()
                 .build()
                 .expect("ランタイムを起動できる"),
+            alignment_found: AtomicBool::new(true),
         }
     }
 }
@@ -121,6 +148,7 @@ impl MuxerService for FakeService {
                     size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
                     // 警告の表示を確認できるよう、常に1件返す
                     warnings: vec![JobWarning::SampleRate { actual: 44100 }],
+                    waveform: fake_waveform(4_000, 0),
                 })
             },
             |_| {},
@@ -128,6 +156,74 @@ impl MuxerService for FakeService {
         async move {
             task.await
                 .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))?
+        }
+    }
+
+    fn load_reference(
+        &self,
+        url: String,
+    ) -> impl Future<Output = Result<Option<Waveform>, ServiceError>> {
+        let task = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                sleep(Duration::from_millis(1_500)).await;
+                // URL の文字で、音声の無い動画・取得の失敗を確認できるようにする
+                if url.contains("noaudio") {
+                    return Ok(None);
+                }
+                if url.contains("referror") {
+                    return Err(ServiceError::new(
+                        ErrorKind::ReferenceAudio,
+                        "preview error",
+                    ));
+                }
+                Ok(Some(fake_waveform(3_800, FAKE_REFERENCE_DELAY_PEAKS)))
+            },
+            |_| {},
+        );
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))?
+        }
+    }
+
+    fn measure_gain(
+        &self,
+        _audio: PathBuf,
+        _duration_secs: f64,
+    ) -> impl Future<Output = Result<f64, ServiceError>> {
+        let task = run_in_background(
+            self.runtime.handle(),
+            |_: Notifier<()>| async move {
+                sleep(Duration::from_millis(300)).await;
+                -3.5
+            },
+            |_| {},
+        );
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
+        }
+    }
+
+    fn estimate_offset(
+        &self,
+        _url: String,
+        _audio: PathBuf,
+    ) -> impl Future<Output = Result<Option<i64>, ServiceError>> {
+        // 提案できる場合とできない場合の表示を確認できるよう、交互に返す
+        let found = self.alignment_found.fetch_xor(true, Ordering::Relaxed);
+        let task = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                sleep(Duration::from_millis(900)).await;
+                found.then_some(FAKE_REFERENCE_DELAY_PEAKS as i64 * 480)
+            },
+            |_| {},
+        );
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
         }
     }
 

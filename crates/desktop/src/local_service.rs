@@ -11,19 +11,25 @@ use audio_swapper_core::binary::{Toolset, default_bin_dir};
 use audio_swapper_core::install::ReleaseAssets;
 use audio_swapper_core::install::http::HttpRemote;
 use audio_swapper_core::install::update::ensure_tools;
+use audio_swapper_core::loudness::normalization_gain_db;
 use audio_swapper_core::muxer::MuxOptions;
-use audio_swapper_core::pipeline::swap_audio_with_info;
+use audio_swapper_core::pipeline::{
+    download_reference_audio, estimate_offset, load_waveform, swap_audio_with_info,
+};
 use audio_swapper_core::runner::Runner;
 use audio_swapper_core::ytdlp::VideoInfo;
 use audio_swapper_service::{
     AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, ServiceError,
-    ToolsEvent, ToolsReport, VideoPreview,
+    ToolsEvent, ToolsReport, VideoPreview, Waveform,
 };
+use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use tokio::task::JoinError;
 
 use crate::background::{Notifier, run_in_background};
-use crate::convert::{audio_preview, job_event, tools_event, tools_report, video_preview};
+use crate::convert::{
+    audio_preview, job_event, tools_event, tools_report, video_preview, waveform,
+};
 use crate::output::{output_dir, thumbnail_dir, timestamped_output};
 
 /// core を同一プロセスで呼び出すデスクトップ版の実装。
@@ -33,6 +39,17 @@ pub struct LocalService {
     tools: Toolset,
     /// 入力画面で取得した動画情報（URL と組）。処理の開始時に使い回し、取得し直さない
     last_info: Arc<Mutex<Option<(String, VideoInfo)>>>,
+    /// 位置合わせ画面で取得した元動画の音声。自動の位置合わせで使い回す
+    reference: Arc<Mutex<Option<Reference>>>,
+}
+
+/// 取得済みの元動画の音声。
+struct Reference {
+    url: String,
+    path: PathBuf,
+    waveform: Waveform,
+    /// 音声を置いた一時ディレクトリ。別の動画の音声に置き換えたときに削除する
+    _dir: TempDir,
 }
 
 impl LocalService {
@@ -44,6 +61,7 @@ impl LocalService {
             runtime,
             tools: Toolset::new(bin_dir),
             last_info: Arc::default(),
+            reference: Arc::default(),
         })
     }
 }
@@ -95,7 +113,7 @@ impl MuxerService for LocalService {
                     .await
                     .map_err(|e| ServiceError::new(ErrorKind::VideoInfo, e))?;
                 let preview = video_preview(&info);
-                *last_info.lock().expect("ロックを持ったまま panic しない") = Some((url, info));
+                *lock(&last_info) = Some((url, info));
                 Ok(preview)
             },
             |_| {},
@@ -118,7 +136,102 @@ impl MuxerService for LocalService {
                     .probe_audio(&path)
                     .await
                     .map_err(|e| ServiceError::new(ErrorKind::AudioUnsupported, e))?;
-                Ok(audio_preview(&path, size, &audio))
+                let peaks = load_waveform(&runner, &path)
+                    .await
+                    .map_err(|e| ServiceError::new(ErrorKind::AudioUnsupported, e))?;
+                Ok(audio_preview(&path, size, &audio, peaks))
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
+    }
+
+    fn load_reference(
+        &self,
+        url: String,
+    ) -> impl Future<Output = Result<Option<Waveform>, ServiceError>> {
+        let runner = Runner::new(self.tools.clone());
+        let last_info = Arc::clone(&self.last_info);
+        let reference = Arc::clone(&self.reference);
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                let failed =
+                    |e: &dyn std::fmt::Display| ServiceError::new(ErrorKind::ReferenceAudio, e);
+                if let Some(loaded) = lock(&reference).as_ref().filter(|r| r.url == url) {
+                    return Ok(Some(loaded.waveform.clone()));
+                }
+                let info = cached_info(&last_info, &url);
+                let info = match info {
+                    Some(info) => info,
+                    None => runner.fetch_info(&url).await.map_err(|e| failed(&e))?,
+                };
+                let dir = tempfile::tempdir().map_err(|e| failed(&e))?;
+                let Some(path) = download_reference_audio(&runner, &url, &info, dir.path())
+                    .await
+                    .map_err(|e| failed(&e))?
+                else {
+                    *lock(&reference) = None;
+                    return Ok(None);
+                };
+                let waveform = waveform(
+                    load_waveform(&runner, &path)
+                        .await
+                        .map_err(|e| failed(&e))?,
+                );
+                *lock(&reference) = Some(Reference {
+                    url,
+                    path,
+                    waveform: waveform.clone(),
+                    _dir: dir,
+                });
+                Ok(Some(waveform))
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
+    }
+
+    fn measure_gain(
+        &self,
+        audio: PathBuf,
+        duration_secs: f64,
+    ) -> impl Future<Output = Result<f64, ServiceError>> {
+        let runner = Runner::new(self.tools.clone());
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                // 表示用のため、ずらす前の範囲で測る（出力時は合わせた後の範囲で測り直す）
+                let loudness = runner
+                    .measure_loudness(&audio, duration_secs, 0)
+                    .await
+                    .map_err(|e| ServiceError::new(ErrorKind::AudioUnsupported, e))?;
+                Ok(normalization_gain_db(loudness))
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
+    }
+
+    fn estimate_offset(
+        &self,
+        url: String,
+        audio: PathBuf,
+    ) -> impl Future<Output = Result<Option<i64>, ServiceError>> {
+        let runner = Runner::new(self.tools.clone());
+        let reference = lock(&self.reference)
+            .as_ref()
+            .filter(|r| r.url == url)
+            .map(|r| r.path.clone());
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                let reference = reference.ok_or_else(|| {
+                    ServiceError::new(ErrorKind::Alignment, "reference audio is not loaded")
+                })?;
+                estimate_offset(&runner, &reference, &audio)
+                    .await
+                    .map_err(|e| ServiceError::new(ErrorKind::Alignment, e))
             },
             |_| {},
         );
@@ -148,16 +261,11 @@ impl MuxerService for LocalService {
                 let mux_options = MuxOptions {
                     upscale: options.upscale,
                     normalize: options.normalize,
-                    ..Default::default()
+                    audio_offset_samples: options.audio_offset_samples,
                 };
                 let runner = Runner::new(tools);
-                let cached = last_info
-                    .lock()
-                    .expect("ロックを持ったまま panic しない")
-                    .clone()
-                    .filter(|(cached_url, _)| *cached_url == url);
-                let info = match cached {
-                    Some((_, info)) => info,
+                let info = match cached_info(&last_info, &url) {
+                    Some(info) => info,
                     // 入力画面で取得した後に URL が変わった場合などは取得し直す
                     None => {
                         let _ = notify.send(JobEvent::FetchingInfo);
@@ -201,6 +309,19 @@ async fn make_thumbnail(runner: &Runner, video: &Path, temp_dir: &Path) -> Optio
         .await
         .ok()?;
     Some(dest)
+}
+
+/// 共有の状態を取り出す。
+fn lock<T>(mutex: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
+    mutex.lock().expect("ロックを持ったまま panic しない")
+}
+
+/// 入力画面で取得済みの動画情報。URL が変わっていれば `None`
+fn cached_info(last_info: &Mutex<Option<(String, VideoInfo)>>, url: &str) -> Option<VideoInfo> {
+    lock(last_info)
+        .as_ref()
+        .filter(|(cached_url, _)| cached_url == url)
+        .map(|(_, info)| info.clone())
 }
 
 /// 背景の処理の結果（panic を含む）を service のエラーにまとめる。

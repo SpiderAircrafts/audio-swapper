@@ -377,6 +377,7 @@ dependencies = [
  "chrono",
  "rfd",
  "slint",
+ "tempfile",
  "tokio",
 ]
 

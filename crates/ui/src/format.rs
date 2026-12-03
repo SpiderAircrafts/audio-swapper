@@ -159,6 +159,7 @@ mod tests {
             duration_secs: 40.0,
             size_bytes: 8_420_000,
             warnings: vec![],
+            waveform: Default::default(),
         };
 
         assert_eq!(audio_meta(&preview), "00:40 · 8.42MB");

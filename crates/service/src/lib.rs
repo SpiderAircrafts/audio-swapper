@@ -29,6 +29,29 @@ pub trait MuxerService {
         path: PathBuf,
     ) -> impl Future<Output = Result<AudioPreview, ServiceError>>;
 
+    /// 位置合わせ画面で比べる元動画の音声を取得し、その波形を返す。
+    /// 元動画に音声が無ければ（無音の動画など）`None`
+    fn load_reference(
+        &self,
+        url: String,
+    ) -> impl Future<Output = Result<Option<Waveform>, ServiceError>>;
+
+    /// 音源の、元動画の長さ（`duration_secs`）の範囲をノーマライズするときの下げ幅（dB、0 以下）。
+    /// 位置合わせ画面で、ノーマライズした波形の高さを示すために使う
+    fn measure_gain(
+        &self,
+        audio: PathBuf,
+        duration_secs: f64,
+    ) -> impl Future<Output = Result<f64, ServiceError>>;
+
+    /// 音源をずらす量（出力の 48kHz での標本数）を推定する（自動で合わせる）。
+    /// 一致する位置を決めきれなければ `None`。[`Self::load_reference`] の後に呼ぶ
+    fn estimate_offset(
+        &self,
+        url: String,
+        audio: PathBuf,
+    ) -> impl Future<Output = Result<Option<i64>, ServiceError>>;
+
     /// 音源を差し替えた動画を作る。
     ///
     /// 返された Future を破棄すると処理を中断する（キャンセル）。実行中の外部ツールも停止する
@@ -76,6 +99,26 @@ pub struct AudioPreview {
     pub size_bytes: u64,
     /// 推奨形式（48kHz / 24bit リニア PCM）との差異。処理を始める前に知らせるため解析時に求める
     pub warnings: Vec<JobWarning>,
+    pub waveform: Waveform,
+}
+
+/// 波形の表示用データ。
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Waveform {
+    /// 区間ごとの振幅の最大（0.0〜1.0）
+    pub peaks: Vec<f32>,
+    /// 1秒あたりの区間数
+    pub peaks_per_sec: u32,
+}
+
+impl Waveform {
+    /// 波形の長さ（秒）
+    pub fn duration_secs(&self) -> f64 {
+        if self.peaks_per_sec == 0 {
+            return 0.0;
+        }
+        self.peaks.len() as f64 / f64::from(self.peaks_per_sec)
+    }
 }
 
 /// 処理の進行状況の通知。
@@ -171,6 +214,10 @@ pub enum ErrorKind {
     AudioUnsupported,
     /// 出力先を用意できない
     OutputDir,
+    /// 元動画の音声（位置合わせ用）を取得できない
+    ReferenceAudio,
+    /// 自動の位置合わせに失敗した（一致する位置を決めきれない場合は失敗ではない）
+    Alignment,
     /// 作成に失敗した
     Job,
     /// 処理が異常終了した
@@ -193,6 +240,8 @@ pub struct JobOptions {
     pub upscale: bool,
     /// YouTube の再生音量（-14 LUFS）に合わせて音声を下げるか
     pub normalize: bool,
+    /// 音源をずらす量（出力の 48kHz での標本数）。正で音源を遅らせ、負で早める
+    pub audio_offset_samples: i64,
 }
 
 impl Default for JobOptions {
@@ -200,6 +249,7 @@ impl Default for JobOptions {
         Self {
             upscale: false,
             normalize: true,
+            audio_offset_samples: 0,
         }
     }
 }
@@ -224,10 +274,22 @@ mod tests {
     use super::*;
 
     #[test]
-    fn 処理オプションの既定はアップスケールせずノーマライズする() {
+    fn 処理オプションの既定はアップスケールせずノーマライズし音源をずらさない() {
         let options = JobOptions::default();
 
         assert!(!options.upscale);
         assert!(options.normalize);
+        assert_eq!(options.audio_offset_samples, 0);
+    }
+
+    #[test]
+    fn 波形の長さは区間の数と1秒あたりの区間数から求める() {
+        let waveform = Waveform {
+            peaks: vec![0.0; 250],
+            peaks_per_sec: 100,
+        };
+
+        assert_eq!(waveform.duration_secs(), 2.5);
+        assert_eq!(Waveform::default().duration_secs(), 0.0);
     }
 }

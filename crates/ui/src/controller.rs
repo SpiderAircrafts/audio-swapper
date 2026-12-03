@@ -289,6 +289,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             upscale: app.get_upscale(),
             // 第1段階ではノーマライズの切り替えを画面に出さず、常に有効にする
             normalize: true,
+            audio_offset_samples: 0,
         };
         let mut progress = JobProgress::new(&options);
         app.set_job_progress(0.0);
@@ -413,6 +414,8 @@ fn error_text(app: &AppWindow, error: &ServiceError) -> SharedString {
         ErrorKind::AudioUnreadable => m.invoke_error_audio_unreadable(detail),
         ErrorKind::AudioUnsupported => m.invoke_error_audio_unsupported(detail),
         ErrorKind::OutputDir => m.invoke_error_output_dir(detail),
+        ErrorKind::ReferenceAudio => m.invoke_error_reference_audio(detail),
+        ErrorKind::Alignment => m.invoke_error_alignment(detail),
         ErrorKind::Job => m.invoke_error_job(detail),
         ErrorKind::Crashed => m.invoke_error_crashed(detail),
     }
