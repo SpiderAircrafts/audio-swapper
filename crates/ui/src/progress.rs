@@ -3,7 +3,7 @@
 //! 実際の進捗をそのまま表示すると、終盤で長く止まって見えるなど利用者の苛立ちにつながるため、
 //! 序盤をゆっくり・終盤を速く進める補正をかけ、表示が後戻りしないようにする。
 
-use audio_swapper_service::{JobEvent, JobOptions};
+use audio_swapper_service::{JobEvent, JobOptions, ToolsEvent};
 
 /// 補正の強さ。大きいほど序盤がゆっくりになる
 const CURVE_EXPONENT: f64 = 1.8;
@@ -90,6 +90,79 @@ impl JobProgress {
             JobEvent::Muxing { fraction } => Some((4, *fraction)),
             JobEvent::VideoSelected(_) | JobEvent::Warning(_) => None,
         }
+    }
+}
+
+/// 準備中画面（外部ツールの取得）の全体の進捗。
+///
+/// 取得予定の各ツールを、配布物の大きさの目安で重み付けして1本にまとめる。総量は
+/// 各ツールの受信が始まるまで分からないため、事前に分かる目安を使う
+#[derive(Debug, Default, Clone)]
+pub struct ToolsProgress {
+    /// 取得予定のツール名と重み（大きさの目安）
+    planned: Vec<(String, f64)>,
+    /// ツールごとの受信の割合
+    received: Vec<(String, f64)>,
+    display: ProgressDisplay,
+}
+
+impl ToolsProgress {
+    /// 進行状況の通知を反映し、表示する値（補正済み、0.0〜1.0）を返す
+    pub fn apply(&mut self, event: &ToolsEvent) -> f64 {
+        match event {
+            ToolsEvent::Planned { names } => {
+                self.planned = names
+                    .iter()
+                    .map(|n| (n.clone(), approximate_size_mb(n)))
+                    .collect();
+                self.received.clear();
+            }
+            ToolsEvent::Progress {
+                name,
+                downloaded,
+                total,
+            } => {
+                let fraction = match total {
+                    Some(total) if *total > 0 => (*downloaded as f64 / *total as f64).min(1.0),
+                    _ => 0.0,
+                };
+                self.received.retain(|(n, _)| n != name);
+                self.received.push((name.clone(), fraction));
+            }
+            ToolsEvent::Checking | ToolsEvent::Downloading { .. } => {}
+        }
+        self.display.update(self.actual())
+    }
+
+    /// 補正前の実際の進捗
+    pub fn actual(&self) -> f64 {
+        let total: f64 = self.planned.iter().map(|(_, w)| w).sum();
+        if total <= 0.0 {
+            return 0.0;
+        }
+        let done: f64 = self
+            .planned
+            .iter()
+            .map(|(name, weight)| {
+                let fraction = self
+                    .received
+                    .iter()
+                    .find(|(n, _)| n == name)
+                    .map_or(0.0, |(_, f)| *f);
+                weight * fraction
+            })
+            .sum();
+        (done / total).min(1.0)
+    }
+}
+
+/// 配布物の大きさの目安（MB）。所要時間の比を表すだけなので概算でよい
+fn approximate_size_mb(name: &str) -> f64 {
+    match name {
+        "yt-dlp" => 22.0,
+        "ffmpeg" => 196.0,
+        "deno" => 40.0,
+        _ => 50.0,
     }
 }
 
@@ -181,5 +254,52 @@ mod tests {
         });
 
         assert!(upscale.weights()[4] > copy.weights()[4]);
+    }
+
+    fn planned(names: &[&str]) -> ToolsEvent {
+        ToolsEvent::Planned {
+            names: names.iter().map(|n| n.to_string()).collect(),
+        }
+    }
+
+    fn progress(name: &str, downloaded: u64, total: u64) -> ToolsEvent {
+        ToolsEvent::Progress {
+            name: name.into(),
+            downloaded,
+            total: Some(total),
+        }
+    }
+
+    #[test]
+    fn 準備中の全体の進捗は取得予定の各ツールの大きさの目安で重み付けする() {
+        // ffmpeg（約 200MB）は yt-dlp（約 20MB）よりずっと時間がかかる
+        let mut tools = ToolsProgress::default();
+        tools.apply(&planned(&["yt-dlp", "ffmpeg"]));
+
+        tools.apply(&progress("yt-dlp", 10, 10));
+        let after_ytdlp = tools.actual();
+
+        assert!(after_ytdlp > 0.0 && after_ytdlp < 0.2, "{after_ytdlp}");
+    }
+
+    #[test]
+    fn 取得予定のツールをすべて受信すれば全体も完了になる() {
+        let mut tools = ToolsProgress::default();
+        tools.apply(&planned(&["yt-dlp", "deno"]));
+
+        tools.apply(&progress("yt-dlp", 10, 10));
+        tools.apply(&progress("deno", 40, 40));
+
+        assert!(approx(tools.actual(), 1.0));
+    }
+
+    #[test]
+    fn 受信中のツールは受信済みバイト数の割合だけ進める() {
+        let mut tools = ToolsProgress::default();
+        tools.apply(&planned(&["deno"]));
+
+        tools.apply(&progress("deno", 10, 40));
+
+        assert!(approx(tools.actual(), 0.25));
     }
 }
