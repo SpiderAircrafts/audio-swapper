@@ -312,20 +312,24 @@ export component InputScreen inherits ScreenCard {
                     }
                 }
                 // 音源カード（右上の ✕ で取り消す。差し替えは ✕ のあと改めて指定する）。
-                // 推奨形式でない場合は、処理を始める前に判断できるよう警告をカードの下段に並べる
-                if root.audio-state != 0: Rectangle {
-                    height: 64px + (root.audio-warnings.length > 0 ? 4px + root.audio-warnings.length * 20px : 0px);
+                // 波形は名前の下に、カードの横幅いっぱいに出す。推奨形式でない場合は、
+                // 処理を始める前に判断できるよう警告をカードの下段に並べる
+                if root.audio-state != 0: audio-card := Rectangle {
+                    property <bool> has-wave: root.audio-state == 2 && root.audio-wave-path != "";
+                    height: 64px + (self.has-wave ? 4px + 30px : 0px)
+                        + (root.audio-warnings.length > 0 ? 4px + root.audio-warnings.length * 20px : 0px);
                     border-radius: 12px;
                     border-width: 1px;
                     border-color: root.audio-state == 3 ? Theme.error : drop.has-drag ? Theme.accent-audio : Theme.accent-audio.with-alpha(0.35);
                     background: root.audio-state == 3 ? Theme.error-bg : Theme.accent-audio-bg.with-alpha(0.6);
                     VerticalLayout {
                         padding: 12px;
-                        padding-right: 40px;
                         spacing: 4px;
                         HorizontalLayout {
                             height: 40px;
                             spacing: 12px;
+                            // 右上の ✕ を避ける
+                            padding-right: 28px;
                             Rectangle {
                                 width: 40px;
                                 border-radius: 8px;
@@ -343,11 +347,11 @@ export component InputScreen inherits ScreenCard {
                                     overflow: elide;
                                 }
                             }
-                            if root.audio-state == 2 && root.audio-wave-path != "": Wave {
-                                width: 140px;
-                                commands: root.audio-wave-path;
-                                fill: Theme.accent-audio.with-alpha(0.8);
-                            }
+                        }
+                        if audio-card.has-wave: Wave {
+                            height: 30px;
+                            commands: root.audio-wave-path;
+                            fill: Theme.accent-audio.with-alpha(0.8);
                         }
                         for warning in root.audio-warnings: HorizontalLayout {
                             height: 20px;

@@ -45,8 +45,8 @@ mod auto {
     pub const LOW_CONFIDENCE: i32 = 3;
 }
 
-/// 音源カードの小さな波形の列数（幅 140px に足りる程度）
-const CARD_WAVE_COLUMNS: usize = 200;
+/// 音源カードの波形の列数（カードの横幅いっぱいに足りる程度）
+const CARD_WAVE_COLUMNS: usize = 600;
 
 /// 位置合わせ画面の目印のハンドルの最初の位置（動画の長さに対する割合）
 const INITIAL_HANDLE_RATIO: f32 = 0.1;
