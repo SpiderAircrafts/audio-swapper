@@ -1,6 +1,7 @@
 //! 波形の表示用データ（区間ごとの振幅の最大値）を求める。
 
 use std::ffi::OsString;
+use std::ops::Range;
 use std::path::Path;
 
 /// 音声をモノラル・`sample_rate` の 32bit 浮動小数点で標準出力へ復号する ffmpeg の引数。
@@ -13,6 +14,28 @@ pub fn decode_args(audio: &Path, sample_rate: u32) -> Vec<OsString> {
             .map(OsString::from),
     );
     args.push(sample_rate.to_string().into());
+    args.extend(["-f", "f32le", "-"].into_iter().map(OsString::from));
+    args
+}
+
+/// 音声のうち `range`（`sample_rate` での標本番号）の範囲だけを、モノラル・`sample_rate` の
+/// 32bit 浮動小数点で標準出力へ復号する ffmpeg の引数。
+///
+/// 結合時と同じく、先にサンプルレートを変換してから切り出して標本番号をそろえる
+pub fn decode_range_args(audio: &Path, sample_rate: u32, range: Range<i64>) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-i".into(), audio.into()];
+    args.extend(
+        ["-map", "0:a:0", "-ac", "1", "-af"]
+            .into_iter()
+            .map(OsString::from),
+    );
+    args.push(
+        format!(
+            "aresample={sample_rate},atrim=start_sample={}:end_sample={}",
+            range.start, range.end
+        )
+        .into(),
+    );
     args.extend(["-f", "f32le", "-"].into_iter().map(OsString::from));
     args
 }
@@ -81,5 +104,24 @@ mod tests {
             .collect();
 
         assert_eq!(samples_from_f32le(&bytes), vec![0.5, -0.25]);
+    }
+
+    #[test]
+    fn 指定の範囲だけを指定のサンプルレートの標本番号で切り出して復号する() {
+        // 結合時と同じく先にサンプルレートを変換してから切り出し、標本番号をそろえる
+        let args: Vec<String> = decode_range_args(Path::new("a.wav"), 48_000, 96_000..288_000)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+
+        #[rustfmt::skip]
+        let expected = [
+            "-v", "error",
+            "-i", "a.wav",
+            "-map", "0:a:0", "-ac", "1",
+            "-af", "aresample=48000,atrim=start_sample=96000:end_sample=288000",
+            "-f", "f32le", "-",
+        ];
+        assert_eq!(args, expected);
     }
 }

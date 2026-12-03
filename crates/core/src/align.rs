@@ -4,7 +4,7 @@
 //! 立つようにする。音源が別の曲・別の演奏・キー違いなどで一致する位置を決めきれない
 //! 場合は、誤った位置へ動かさないよう提案しない。
 
-use std::ops::RangeInclusive;
+use std::ops::{Range, RangeInclusive};
 
 use rustfft::FftPlanner;
 use rustfft::num_complex::Complex32;
@@ -81,6 +81,36 @@ pub fn refine_lag(
     candidates
         .filter(|lag| overlapping.contains(&(lag - shift)))
         .max_by(|&a, &b| strength(a).total_cmp(&strength(b)))
+}
+
+/// 標本単位で詰めるのに使う区間を、大まかな推定のサンプルレートでの元動画の音声の範囲で選ぶ。
+///
+/// 元動画の音声と、`lag` だけ遅らせた音源（長さ `target_len`）が重なる範囲のうち、
+/// 元動画の音声が最も大きい `window` 標本の区間を選ぶ（音が大きいほど位置の手がかりが多い）。
+/// 重なる範囲が `window` より短ければ重なる範囲全体。重ならなければ `None`
+pub fn pick_segment(
+    reference: &[f32],
+    target_len: usize,
+    lag: i64,
+    window: usize,
+) -> Option<Range<usize>> {
+    let overlap_start = lag.max(0);
+    let overlap_end = (lag + target_len as i64).min(reference.len() as i64);
+    if overlap_start >= overlap_end {
+        return None;
+    }
+    let (start, end) = (overlap_start as usize, overlap_end as usize);
+    if end - start <= window {
+        return Some(start..end);
+    }
+    let energy =
+        |from: usize| -> f32 { reference[from..from + window].iter().map(|s| s * s).sum() };
+    // 区間の長さの1/4ずつずらして探す（標本ごとに調べるほどの精度は要らない）
+    let step = (window / 4).max(1);
+    let best = (start..=end - window)
+        .step_by(step)
+        .max_by(|&a, &b| energy(a).total_cmp(&energy(b)))?;
+    Some(best..best + window)
 }
 
 /// 位相限定相関。添字 k が遅れ k（負の遅れは n + k）の一致の強さ（絶対値）。
@@ -248,5 +278,52 @@ mod tests {
             refine_lag(reference_segment, target_segment, -10..=10),
             None
         );
+    }
+
+    /// 小さな音の中に、`loud` の範囲だけ大きな音がある音声
+    fn quiet_with_loud(len: usize, loud: std::ops::Range<usize>) -> Vec<f32> {
+        noise(len, 1)
+            .iter()
+            .enumerate()
+            .map(|(i, &n)| if loud.contains(&i) { n } else { 0.01 * n })
+            .collect()
+    }
+
+    #[test]
+    fn 詰めるには重なる範囲のうち元動画の音声が最も大きい区間を使う() {
+        // 音の大きい区間ほど、位置の手がかりが多いため
+        let reference = quiet_with_loud(10_000, 6_000..8_000);
+
+        assert_eq!(
+            pick_segment(&reference, 10_000, 0, 2_000),
+            Some(6_000..8_000)
+        );
+    }
+
+    #[test]
+    fn 音源を遅らせて重ならなくなる冒頭からは区間を選ばない() {
+        let reference = quiet_with_loud(10_000, 0..2_000);
+
+        let segment = pick_segment(&reference, 10_000, 5_000, 2_000).unwrap();
+
+        assert!(segment.start >= 5_000, "{segment:?}");
+    }
+
+    #[test]
+    fn 重なる範囲が区間の長さより短ければ重なる範囲全体を使う() {
+        let reference = noise(10_000, 1);
+
+        assert_eq!(
+            pick_segment(&reference, 1_000, 3_000, 2_000),
+            Some(3_000..4_000)
+        );
+    }
+
+    #[test]
+    fn 重ならなければ詰める区間は無い() {
+        let reference = noise(10_000, 1);
+
+        assert_eq!(pick_segment(&reference, 1_000, 20_000, 2_000), None);
+        assert_eq!(pick_segment(&reference, 1_000, -1_000, 2_000), None);
     }
 }
