@@ -231,6 +231,7 @@ impl MuxerService for LocalService {
                 })?;
                 estimate_offset(&runner, &reference, &audio)
                     .await
+                    .map(|estimate| estimate.map(|e| e.samples))
                     .map_err(|e| ServiceError::new(ErrorKind::Alignment, e))
             },
             |_| {},
