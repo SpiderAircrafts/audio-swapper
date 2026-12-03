@@ -8,11 +8,13 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use audio_swapper_service::{
-    ErrorKind, JobOptions, JobRequest, MuxerService, ServiceError, ToolsEvent,
+    ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService, ServiceError, ToolsEvent,
 };
-use slint::{ComponentHandle, JoinHandle, SharedString};
+use slint::{ComponentHandle, JoinHandle, ModelRc, SharedString, VecModel};
 
-use crate::format::{Status, audio_meta, job_status, size, tools_status, video_meta};
+use crate::format::{
+    Status, audio_meta, is_toast_warning, job_status, size, tools_status, video_meta,
+};
 use crate::progress::{JobProgress, ToolsProgress};
 use crate::{AppWindow, Messages, Screen};
 
@@ -128,11 +130,11 @@ impl<S: MuxerService + 'static> Controller<S> {
                         let text = app
                             .global::<Messages>()
                             .invoke_toast_tools_check_failed(reason.into());
-                        app.set_toast_message(text);
+                        show_toast(&app, ToastKind::Warning, text);
                     }
                     this.state.borrow_mut().tools_ready = true;
                 }
-                Err(e) => app.set_toast_message(error_text(&app, &e)),
+                Err(e) => show_toast(&app, ToastKind::Error, error_text(&app, &e)),
             }
             if app.get_screen() == Screen::Preparing {
                 app.set_screen(Screen::Input);
@@ -222,6 +224,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             .map(|n| n.to_string_lossy().into_owned())
             .unwrap_or_default();
         app.set_audio_name(name.into());
+        app.set_audio_warnings(ModelRc::default());
         app.set_audio_state(state::LOADING);
         self.refresh_next();
 
@@ -239,6 +242,12 @@ impl<S: MuxerService + 'static> Controller<S> {
                 Ok(audio) => {
                     app.set_audio_name(audio.file_name.clone().into());
                     app.set_audio_meta(audio_meta(&audio).into());
+                    let warnings: Vec<SharedString> = audio
+                        .warnings
+                        .iter()
+                        .map(|w| warning_text(&app, w))
+                        .collect();
+                    app.set_audio_warnings(ModelRc::new(VecModel::from(warnings)));
                     app.set_audio_state(state::READY);
                     this.state.borrow_mut().audio = Some(path);
                 }
@@ -260,6 +269,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             s.audio = None;
             s.audio_generation += 1;
         }
+        app.set_audio_warnings(ModelRc::default());
         app.set_audio_state(state::NONE);
         self.refresh_next();
     }
@@ -288,6 +298,12 @@ impl<S: MuxerService + 'static> Controller<S> {
         let weak = self.app.clone();
         let on_event = move |event| {
             let Some(app) = weak.upgrade() else { return };
+            if let JobEvent::Warning(warning) = &event
+                && is_toast_warning(warning)
+            {
+                let text = warning_text(&app, warning);
+                show_toast(&app, ToastKind::Warning, text);
+            }
             app.set_job_progress(progress.apply(&event) as f32);
             if let Some(status) = job_status(&event) {
                 app.set_job_status(status_text(&app, &status));
@@ -332,7 +348,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                 }
                 Err(e) => {
                     app.set_screen(Screen::Input);
-                    app.set_toast_message(error_text(&app, &e));
+                    show_toast(&app, ToastKind::Error, error_text(&app, &e));
                 }
             }
         });
@@ -399,5 +415,32 @@ fn error_text(app: &AppWindow, error: &ServiceError) -> SharedString {
         ErrorKind::OutputDir => m.invoke_error_output_dir(detail),
         ErrorKind::Job => m.invoke_error_job(detail),
         ErrorKind::Crashed => m.invoke_error_crashed(detail),
+    }
+}
+
+/// 画面下部の通知の種類（画面の toast-kind と対応）
+#[derive(Clone, Copy)]
+enum ToastKind {
+    Error = 0,
+    Warning = 1,
+}
+
+/// 画面下部に通知を出す。種類を先に設定してから文言を出す
+fn show_toast(app: &AppWindow, kind: ToastKind, text: SharedString) {
+    app.set_toast_kind(kind as i32);
+    app.set_toast_message(text);
+}
+
+/// 警告の文言を翻訳ファイルから引く
+fn warning_text(app: &AppWindow, warning: &JobWarning) -> SharedString {
+    let m = app.global::<Messages>();
+    match warning {
+        JobWarning::MuxedFallback => m.invoke_warning_muxed_fallback(),
+        JobWarning::LossyAudio { codec } => m.invoke_warning_lossy_audio(codec.into()),
+        JobWarning::SampleRate { actual } => {
+            m.invoke_warning_sample_rate(actual.to_string().into())
+        }
+        JobWarning::BitDepth { actual } => m.invoke_warning_bit_depth(actual.to_string().into()),
+        JobWarning::FloatSamples { normalized } => m.invoke_warning_float_samples(*normalized),
     }
 }

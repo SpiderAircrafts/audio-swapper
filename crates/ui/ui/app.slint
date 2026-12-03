@@ -41,6 +41,7 @@ export component AppWindow inherits Window {
     in property <int> audio-state;
     in property <string> audio-name;
     in property <string> audio-meta;
+    in property <[string]> audio-warnings;
     in-out property <bool> upscale;
     in property <bool> next-ready;
     // 作成中
@@ -51,8 +52,9 @@ export component AppWindow inherits Window {
     in property <string> output-meta;
     in property <image> thumbnail;
     in property <data-transfer> output-data;
-    // エラー
+    // 画面下部の通知（0=エラー 1=警告）
     in-out property <string> toast-message;
+    in property <int> toast-kind;
 
     callback url-confirmed(string);
     callback paste-requested();
@@ -127,6 +129,7 @@ export component AppWindow inherits Window {
         audio-state: root.audio-state;
         audio-name: root.audio-name;
         audio-meta: root.audio-meta;
+        audio-warnings: root.audio-warnings;
         upscale <=> root.upscale;
         url-confirmed(url) => { root.url-confirmed(url); }
         paste-requested => { root.paste-requested(); }
@@ -189,6 +192,7 @@ export component AppWindow inherits Window {
         y: root.height - Theme.bottom-area - self.height - 8px;
         width: min(560px, root.width - 48px);
         message: root.toast-message;
+        kind: root.toast-kind;
         dismissed => { root.toast-message = ""; }
     }
 

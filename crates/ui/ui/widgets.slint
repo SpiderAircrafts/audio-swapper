@@ -154,18 +154,20 @@ export component NextArrow inherits Rectangle {
 // マウスを乗せている間は時間を止める
 export component Toast inherits Rectangle {
     in property <string> message;
+    // 0=エラー（赤） 1=警告（黄）
+    in property <int> kind;
     in property <duration> lifetime: 8s;
     callback dismissed;
     property <duration> elapsed: 0;
 
     height: label.preferred-height + 28px;
     border-radius: 10px;
-    background: Theme.error-bg;
+    background: root.kind == 1 ? Theme.warning-bg : Theme.error-bg;
     clip: true;
     Rectangle {
         x: 0;
         width: parent.width * min(1, root.elapsed / root.lifetime);
-        background: Theme.error-bg-elapsed;
+        background: root.kind == 1 ? Theme.warning-bg-elapsed : Theme.error-bg-elapsed;
         animate width { duration: 100ms; }
     }
     label := Text {

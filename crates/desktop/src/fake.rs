@@ -152,7 +152,8 @@ impl MuxerService for FakeService {
                     sleep(Duration::from_millis(100)).await;
                 }
                 let _ = notify.send(JobEvent::Analyzing);
-                let _ = notify.send(JobEvent::Warning(JobWarning::SampleRate { actual: 44100 }));
+                // 警告のトーストを確認できるよう、処理中にしか分からない映像の警告を出す
+                let _ = notify.send(JobEvent::Warning(JobWarning::MuxedFallback));
                 sleep(Duration::from_millis(700)).await;
                 let _ = notify.send(JobEvent::MeasuringLoudness);
                 sleep(Duration::from_millis(900)).await;

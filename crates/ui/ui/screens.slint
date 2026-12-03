@@ -21,7 +21,7 @@ component ScreenCard inherits Rectangle {
 
 // 小さな線画アイコン（フォントに依存しないよう図形で描く）
 component LineIcon inherits Path {
-    in property <int> kind; // 0=リンク 1=音符 2=映像 3=音声ファイル 4=チェック 5=再生
+    in property <int> kind; // 0=リンク 1=音符 2=映像 3=音声ファイル 4=チェック 5=再生 6=警告
     width: 18px;
     height: 18px;
     viewbox-width: 16;
@@ -32,6 +32,7 @@ component LineIcon inherits Path {
         : kind == 2 ? "M 1.5 4 L 10.5 4 L 10.5 12 L 1.5 12 Z M 10.5 7 L 14.5 4.5 L 14.5 11.5 L 10.5 9"
         : kind == 3 ? "M 3 1.5 L 10 1.5 L 13 4.5 L 13 14.5 L 3 14.5 Z M 5.5 10 L 5.5 8 M 8 11.5 L 8 6.5 M 10.5 10 L 10.5 8"
         : kind == 4 ? "M 3 8.5 L 6.5 12 L 13 4.5"
+        : kind == 6 ? "M 8 1.5 L 15 14 L 1 14 Z M 8 6 L 8 9.5 M 8 11.5 L 8 12"
         : "M 5 3 L 13 8 L 5 13 Z";
 }
 
@@ -128,6 +129,7 @@ export component InputScreen inherits ScreenCard {
     in property <int> audio-state;
     in property <string> audio-name;
     in property <string> audio-meta;
+    in property <[string]> audio-warnings;
     in-out property <bool> upscale;
 
     callback url-confirmed(string);
@@ -307,33 +309,48 @@ export component InputScreen inherits ScreenCard {
                         Text { text: @tr("input.audio.recommended"); color: Theme.text-faint; font-size: Theme.small-size; horizontal-alignment: center; }
                     }
                 }
-                // 音源カード（右上の ✕ で取り消す。差し替えは ✕ のあと改めて指定する）
+                // 音源カード（右上の ✕ で取り消す。差し替えは ✕ のあと改めて指定する）。
+                // 推奨形式でない場合は、処理を始める前に判断できるよう警告をカードの下段に並べる
                 if root.audio-state != 0: Rectangle {
-                    height: 64px;
+                    height: 64px + (root.audio-warnings.length > 0 ? 4px + root.audio-warnings.length * 20px : 0px);
                     border-radius: 12px;
                     border-width: 1px;
                     border-color: root.audio-state == 3 ? Theme.error : drop.has-drag ? Theme.accent-audio : Theme.accent-audio.with-alpha(0.35);
                     background: root.audio-state == 3 ? Theme.error-bg : Theme.accent-audio-bg.with-alpha(0.6);
-                    HorizontalLayout {
+                    VerticalLayout {
                         padding: 12px;
                         padding-right: 40px;
-                        spacing: 12px;
-                        Rectangle {
-                            width: 40px;
-                            border-radius: 8px;
-                            background: Theme.accent-audio-bg;
-                            LineIcon { kind: 3; stroke: Theme.accent-audio; }
-                        }
-                        VerticalLayout {
-                            alignment: center;
-                            spacing: 2px;
-                            Text { text: root.audio-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
-                            Text {
-                                text: root.audio-state == 1 ? @tr("input.audio.analyzing") : root.audio-meta;
-                                color: root.audio-state == 3 ? Theme.error : Theme.text-dim;
-                                font-size: Theme.small-size;
-                                overflow: elide;
+                        spacing: 4px;
+                        HorizontalLayout {
+                            height: 40px;
+                            spacing: 12px;
+                            Rectangle {
+                                width: 40px;
+                                border-radius: 8px;
+                                background: Theme.accent-audio-bg;
+                                LineIcon { kind: 3; stroke: Theme.accent-audio; }
                             }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text { text: root.audio-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                                Text {
+                                    text: root.audio-state == 1 ? @tr("input.audio.analyzing") : root.audio-meta;
+                                    color: root.audio-state == 3 ? Theme.error : Theme.text-dim;
+                                    font-size: Theme.small-size;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+                        for warning in root.audio-warnings: HorizontalLayout {
+                            height: 20px;
+                            spacing: 6px;
+                            padding-left: 52px;
+                            VerticalLayout {
+                                alignment: center;
+                                LineIcon { kind: 6; stroke: Theme.warning; width: 14px; height: 14px; }
+                            }
+                            Text { text: warning; color: Theme.warning; font-size: Theme.small-size; vertical-alignment: center; overflow: elide; }
                         }
                     }
                     CornerClose {
