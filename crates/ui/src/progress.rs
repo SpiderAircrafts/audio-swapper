@@ -3,6 +3,8 @@
 //! 実際の進捗をそのまま表示すると、終盤で長く止まって見えるなど利用者の苛立ちにつながるため、
 //! 序盤をゆっくり・終盤を速く進める補正をかけ、表示が後戻りしないようにする。
 
+use audio_swapper_service::{JobEvent, JobOptions};
+
 /// 補正の強さ。大きいほど序盤がゆっくりになる
 const CURVE_EXPONENT: f64 = 1.8;
 
@@ -23,6 +25,71 @@ impl ProgressDisplay {
     pub fn update(&mut self, actual: f64) -> f64 {
         self.shown = self.shown.max(perceived(actual));
         self.shown
+    }
+}
+
+/// 作成中画面の全体の進捗。各段階（情報取得・ダウンロード・解析・音量測定・結合）を
+/// 所要時間の目安に応じた重みで1本にまとめる
+#[derive(Debug, Clone)]
+pub struct JobProgress {
+    /// 各段階の重み（合計 1.0）。並びは [`JobProgress::stage_of`] の段階番号に対応
+    weights: [f64; 5],
+    stage: usize,
+    within: f64,
+    display: ProgressDisplay,
+}
+
+impl JobProgress {
+    pub fn new(options: &JobOptions) -> Self {
+        // 無劣化コピーはダウンロードが大半を占め、アップスケールは再エンコードする結合が大半を占める
+        let mut weights = if options.upscale {
+            [0.03, 0.25, 0.02, 0.05, 0.65]
+        } else {
+            [0.05, 0.60, 0.05, 0.10, 0.20]
+        };
+        if !options.normalize {
+            weights[3] = 0.0;
+        }
+        let total: f64 = weights.iter().sum();
+        Self {
+            weights: weights.map(|w| w / total),
+            stage: 0,
+            within: 0.0,
+            display: ProgressDisplay::default(),
+        }
+    }
+
+    /// 進行状況の通知を反映し、表示する値（補正済み、0.0〜1.0）を返す
+    pub fn apply(&mut self, event: &JobEvent) -> f64 {
+        if let Some((stage, within)) = Self::stage_of(event)
+            && stage >= self.stage
+        {
+            self.stage = stage;
+            self.within = within.clamp(0.0, 1.0);
+        }
+        self.display.update(self.actual())
+    }
+
+    /// 補正前の実際の進捗
+    pub fn actual(&self) -> f64 {
+        let done: f64 = self.weights[..self.stage].iter().sum();
+        (done + self.weights[self.stage] * self.within).min(1.0)
+    }
+
+    pub fn weights(&self) -> &[f64; 5] {
+        &self.weights
+    }
+
+    /// 通知が示す段階番号と、その段階の中での進み具合
+    fn stage_of(event: &JobEvent) -> Option<(usize, f64)> {
+        match event {
+            JobEvent::FetchingInfo => Some((0, 0.0)),
+            JobEvent::Downloading { fraction } => Some((1, fraction.unwrap_or(0.0))),
+            JobEvent::Analyzing => Some((2, 0.0)),
+            JobEvent::MeasuringLoudness => Some((3, 0.0)),
+            JobEvent::Muxing { fraction } => Some((4, *fraction)),
+            JobEvent::VideoSelected(_) | JobEvent::Warning(_) => None,
+        }
     }
 }
 
@@ -64,5 +131,55 @@ mod tests {
 
         assert!(first > 0.0);
         assert_eq!(second, first);
+    }
+
+    fn approx(a: f64, b: f64) -> bool {
+        (a - b).abs() < 1e-9
+    }
+
+    #[test]
+    fn 作成中の全体の進捗は各段階の重みで1本にまとめる() {
+        let mut job = JobProgress::new(&JobOptions::default());
+
+        job.apply(&JobEvent::Downloading {
+            fraction: Some(0.5),
+        });
+
+        // ダウンロードより前（情報取得）は完了扱い、ダウンロードは半分
+        let weights = job.weights();
+        assert!(approx(job.actual(), weights[0] + weights[1] * 0.5));
+    }
+
+    #[test]
+    fn 次の段階へ進むと前の段階は完了扱いになる() {
+        let mut job = JobProgress::new(&JobOptions::default());
+        job.apply(&JobEvent::Downloading {
+            fraction: Some(0.3),
+        });
+
+        job.apply(&JobEvent::Analyzing);
+
+        let weights = job.weights();
+        assert!(approx(job.actual(), weights[0] + weights[1]));
+    }
+
+    #[test]
+    fn 結合が終われば全体も完了になる() {
+        let mut job = JobProgress::new(&JobOptions::default());
+
+        job.apply(&JobEvent::Muxing { fraction: 1.0 });
+
+        assert!(approx(job.actual(), 1.0));
+    }
+
+    #[test]
+    fn アップスケールでは再エンコードする結合の重みを大きくする() {
+        let copy = JobProgress::new(&JobOptions::default());
+        let upscale = JobProgress::new(&JobOptions {
+            upscale: true,
+            ..Default::default()
+        });
+
+        assert!(upscale.weights()[4] > copy.weights()[4]);
     }
 }
