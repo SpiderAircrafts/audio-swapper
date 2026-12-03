@@ -412,6 +412,8 @@ export component CreatingScreen inherits ProgressScreen {
 
 // 完了画面：サムネイルをクリックで既定のプレーヤー、ドラッグでアプリ外へ
 export component DoneScreen inherits ScreenCard {
+    // 見出しは入力画面と同じくタイトルの位置に置く
+    title: "合成完了";
     in property <string> output-name;
     in property <string> output-meta;
     in property <image> thumbnail;
@@ -420,27 +422,19 @@ export component DoneScreen inherits ScreenCard {
     callback new-job();
 
     VerticalLayout {
-        y: 40px;
-        height: root.height - 40px - Theme.bottom-area;
+        y: Theme.top-area;
+        height: root.height - Theme.top-area - Theme.bottom-area;
         padding-left: Theme.side-padding;
         padding-right: Theme.side-padding;
         spacing: 14px;
         alignment: center;
-        Text {
-            text: "合成完了";
-            color: Theme.text;
-            font-family: Theme.title-font;
-            font-weight: Theme.title-weight;
-            font-size: Theme.heading-size;
-            horizontal-alignment: center;
-        }
         // 動画（サムネイル）。クリックで既定のプレーヤー、ドラッグでエクスプローラーやブラウザへ
         HorizontalLayout {
             alignment: center;
             video := Rectangle {
                 // 幅だけでなく画面の高さにも収まるよう、16:9 を保って縮める
-                // （見出し・ファイル名・説明・ボタンと余白に約 360px を残す）
-                height: min(360px, (root.width - Theme.side-padding * 2) * 9 / 16, root.height - 360px);
+                // （タイトル・下部の余白・ファイル名・説明・ボタンに約 340px を残す）
+                height: min(360px, (root.width - Theme.side-padding * 2) * 9 / 16, root.height - 340px);
                 width: self.height * 16 / 9;
                 border-radius: 14px;
                 border-width: 1px;
