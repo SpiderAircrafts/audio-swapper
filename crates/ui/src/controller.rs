@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use audio_swapper_service::{
-    ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService, ServiceError,
-    ToolsEvent, Waveform,
+    ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService, PreviewMix,
+    ServiceError, ToolsEvent, Waveform,
 };
 use slint::{ComponentHandle, JoinHandle, ModelRc, SharedString, VecModel};
 
@@ -69,6 +69,10 @@ struct State {
     aligned_for: Option<(String, PathBuf)>,
     /// 位置合わせ画面で実行中の処理（元動画の音声の取得・音量の測定・自動の推定）
     align_tasks: Vec<JoinHandle<()>>,
+    /// 試聴の音を準備した動画と音源の組
+    preview_prepared_for: Option<(String, PathBuf)>,
+    /// 試聴中に再生位置を画面へ反映するタイマー（止めると破棄する）
+    preview_timer: Option<slint::Timer>,
     /// 実行中の作成処理。中断（キャンセル）に使う
     job: Option<JoinHandle<()>>,
     /// 作成中の処理で音源をずらした量（完了画面に出す）
@@ -128,6 +132,12 @@ impl<S: MuxerService + 'static> Controller<S> {
         app.on_auto_align(move || {
             if let Some(c) = c.upgrade() {
                 c.auto_align();
+            }
+        });
+        let c = Rc::downgrade(&controller);
+        app.on_toggle_play(move || {
+            if let Some(c) = c.upgrade() {
+                c.toggle_play();
             }
         });
         let c = Rc::downgrade(&controller);
@@ -368,6 +378,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             return;
         }
 
+        self.stop_preview();
         let (waveform, duration, locked) = {
             let mut s = self.state.borrow_mut();
             // 前の組の取得・推定は結果を使わないため止める
@@ -375,6 +386,8 @@ impl<S: MuxerService + 'static> Controller<S> {
                 task.abort();
             }
             s.aligned_for = Some(key);
+            // 元動画の音声を取得し直すため、試聴の音も読み込み直す
+            s.preview_prepared_for = None;
             let waveform = s.audio_waveform.clone().unwrap_or_default();
             let duration = s
                 .video_duration
@@ -468,13 +481,104 @@ impl<S: MuxerService + 'static> Controller<S> {
 
     /// 入力画面へ戻る（位置合わせ画面）。合わせた状態は、動画と音源が同じなら残る
     pub fn back_to_input(self: &Rc<Self>) {
+        self.stop_preview();
         if let Some(app) = self.app.upgrade() {
             app.set_screen(Screen::Input);
         }
     }
 
+    /// 試聴の再生・停止を切り替える（位置合わせ画面の再生ボタン・スペースキー）。
+    /// 初めて鳴らすときは、元動画の音声と音源を読み込んでから再生する
+    pub fn toggle_play(self: &Rc<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        if app.get_playing() {
+            self.stop_preview();
+            return;
+        }
+        // 元動画の音声を読み込み終えるまでは鳴らさない（元動画の音声を含めて準備するため）
+        if app.get_preview_preparing() || app.get_reference_state() == reference::LOADING {
+            return;
+        }
+        let Some(key) = self.state.borrow().aligned_for.clone() else {
+            return;
+        };
+        if self.state.borrow().preview_prepared_for.as_ref() == Some(&key) {
+            self.play_preview();
+            return;
+        }
+        app.set_preview_preparing(true);
+        let this = Rc::clone(self);
+        let service = Rc::clone(&self.service);
+        let task = spawn(async move {
+            let (url, audio) = key.clone();
+            let result = service.prepare_preview(url, audio).await;
+            let Some(app) = this.app.upgrade() else {
+                return;
+            };
+            app.set_preview_preparing(false);
+            match result {
+                Ok(()) => {
+                    this.state.borrow_mut().preview_prepared_for = Some(key);
+                    this.play_preview();
+                }
+                Err(e) => show_toast(&app, ToastKind::Error, error_text(&app, &e)),
+            }
+        });
+        self.state.borrow_mut().align_tasks.push(task);
+    }
+
+    /// 目印のハンドルの位置から試聴を再生し、再生位置と重ね方を定期的に画面とやり取りする
+    fn play_preview(self: &Rc<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let from = f64::from(app.get_handle_ratio()) * f64::from(app.get_align_duration());
+        if let Err(e) = self.service.play_preview(from, preview_mix(&app)) {
+            show_toast(&app, ToastKind::Error, error_text(&app, &e));
+            return;
+        }
+        app.set_play_position(from as f32);
+        app.set_playing(true);
+        let timer = slint::Timer::default();
+        let this = Rc::downgrade(self);
+        timer.start(slint::TimerMode::Repeated, PREVIEW_TICK, move || {
+            let Some(this) = this.upgrade() else {
+                return;
+            };
+            let Some(app) = this.app.upgrade() else {
+                return;
+            };
+            match this.service.preview_position() {
+                Some(position) => {
+                    app.set_play_position(position as f32);
+                    // 再生中に変えたずらす量・混ぜ具合なども、すぐに音へ反映する
+                    this.service.set_preview_mix(preview_mix(&app));
+                }
+                // 最後まで再生した
+                None => this.stop_preview(),
+            }
+        });
+        self.state.borrow_mut().preview_timer = Some(timer);
+    }
+
+    /// 試聴を止める。目印のハンドルは動かさない（同じ箇所を繰り返し聴き比べられるように）
+    fn stop_preview(&self) {
+        self.service.stop_preview();
+        // タイマー自身の処理から呼ばれることがあるため、破棄せず止めるだけにする
+        // （次に再生するときに置き換える）
+        if let Some(timer) = &self.state.borrow().preview_timer {
+            timer.stop();
+        }
+        if let Some(app) = self.app.upgrade() {
+            app.set_playing(false);
+        }
+    }
+
     /// 作成を始める（位置合わせ画面の次へ矢印）
     pub fn start_job(self: &Rc<Self>) {
+        self.stop_preview();
         let Some(app) = self.app.upgrade() else {
             return;
         };
@@ -577,6 +681,7 @@ impl<S: MuxerService + 'static> Controller<S> {
 
     /// 新しく作る（完了画面）。入力を空にして入力画面へ戻る
     pub fn new_job(self: &Rc<Self>) {
+        self.stop_preview();
         self.clear_url();
         self.clear_audio();
         // 同じ動画と音源を選び直しても、位置合わせは最初からやり直す
@@ -592,6 +697,24 @@ impl<S: MuxerService + 'static> Controller<S> {
         };
         let s = self.state.borrow();
         app.set_next_ready(s.tools_ready && s.video_url.is_some() && s.audio.is_some());
+    }
+}
+
+/// 試聴中に再生位置と重ね方を画面とやり取りする間隔（画面の書き換えに足りる程度）
+const PREVIEW_TICK: std::time::Duration = std::time::Duration::from_millis(30);
+
+/// 画面の状態から、試聴の重ね方を求める
+fn preview_mix(app: &AppWindow) -> PreviewMix {
+    PreviewMix {
+        offset_samples: i64::from(app.get_align_offset()),
+        balance: app.get_preview_balance(),
+        split: app.get_preview_split(),
+        // ノーマライズするなら、出力と同じく下げた音量で聴く
+        audio_gain: if app.get_normalize() {
+            app.get_normalized_gain()
+        } else {
+            1.0
+        },
     }
 }
 

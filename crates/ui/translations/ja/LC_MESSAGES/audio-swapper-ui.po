@@ -102,6 +102,18 @@ msgstr "+1"
 msgid "align.nudge.plus10"
 msgstr "+10"
 
+msgid "align.preview.play"
+msgstr "再生"
+
+msgid "align.preview.stop"
+msgstr "停止"
+
+msgid "align.preview.preparing"
+msgstr "準備中…"
+
+msgid "align.preview.split"
+msgstr "左右に分ける"
+
 msgid "align.reset"
 msgstr "リセット"
 

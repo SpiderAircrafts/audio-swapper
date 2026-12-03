@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, CheckBox, Wave } from "widgets.slint";
+import { PillButton, CheckBox, Wave, MixSlider } from "widgets.slint";
 import { ScreenCard } from "screens.slint";
 import { Format } from "format.slint";
 
@@ -72,11 +72,36 @@ export component AlignScreen inherits ScreenCard {
     // 自動で合わせる: 0=待機 1=推定中 2=合わせられなかった 3=自信が低い。
     // 2・3 の知らせは、利用者が手で位置を変えたら消す（推定した位置ではなくなるため）
     in-out property <int> auto-state;
-    // 目印の縦ハンドルの位置（動画の長さに対する割合）。出力には影響しない
+    // 目印の縦ハンドルの位置（動画の長さに対する割合）。出力には影響しない。試聴はここから再生する
     in-out property <float> handle-ratio: 0.1;
+    // 試聴: 再生中か・準備中か・再生位置（秒）・混ぜ具合（0=元動画だけ 1=音源だけ）・左右に分けるか
+    in property <bool> playing;
+    in property <bool> preview-preparing;
+    in property <float> play-position;
+    in-out property <float> preview-balance: 0.5;
+    in-out property <bool> preview-split;
+    // この画面が表示されているか（スペースキーを受け付けるため）
+    in property <bool> active;
 
     callback auto-align();
     callback back();
+    callback toggle-play();
+
+    // スペースキーで再生・停止を切り替える
+    keys := FocusScope {
+        key-pressed(event) => {
+            if (event.text == " ") {
+                root.toggle-play();
+                return accept;
+            }
+            return reject;
+        }
+    }
+    changed active => {
+        if (root.active) {
+            keys.focus();
+        }
+    }
 
     property <length> track-width: root.width - Theme.side-padding * 2;
     // 1秒あたりの横幅
@@ -145,6 +170,40 @@ export component AlignScreen inherits ScreenCard {
             text: root.auto-state == 1 ? @tr("align.auto.running") : @tr("align.auto");
             enabled: root.reference-state == 1 && root.auto-state != 1;
             clicked => { root.auto-align(); }
+        }
+    }
+
+    // 試聴の操作（操作の行の中央）: 再生・停止、混ぜ具合、左右に分ける
+    preview-row := HorizontalLayout {
+        x: (root.width - self.preferred-width) / 2;
+        y: Theme.top-area;
+        height: root.row-height;
+        spacing: 8px;
+        PillButton {
+            horizontal-stretch: 0;
+            icon: root.playing ? 6 : 5;
+            text: root.preview-preparing ? @tr("align.preview.preparing")
+                : root.playing ? @tr("align.preview.stop") : @tr("align.preview.play");
+            // 元動画の音声を読み込み終えてから（音声が無い・失敗した場合も）鳴らせるようにする
+            enabled: root.reference-state != 0 && !root.preview-preparing;
+            clicked => { root.toggle-play(); }
+        }
+        Text {
+            text: @tr("align.reference.label");
+            color: Theme.text-dim;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+        }
+        MixSlider { value <=> root.preview-balance; }
+        Text {
+            text: @tr("align.audio.label");
+            color: Theme.text-dim;
+            font-size: Theme.small-size;
+            vertical-alignment: center;
+        }
+        CheckBox {
+            text: @tr("align.preview.split");
+            checked <=> root.preview-split;
         }
     }
 
@@ -256,6 +315,15 @@ export component AlignScreen inherits ScreenCard {
             moved => {
                 root.offset = self.start-offset + round((self.mouse-x - self.pressed-x) / root.px-per-sec * Rate.samples-per-sec);
             }
+        }
+
+        // 試聴中の再生位置
+        if root.playing: Rectangle {
+            x: root.play-position * root.px-per-sec - 1px;
+            y: root.ruler-height;
+            width: 2px;
+            height: root.lanes-height;
+            background: Theme.align-playhead;
         }
 
         // 目印の縦ハンドル（自由に動かせる。出力には影響しない）。

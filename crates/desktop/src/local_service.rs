@@ -51,9 +51,17 @@ pub struct LocalService {
 /// 試聴の状態。
 #[derive(Default)]
 struct PreviewState {
-    /// 読み込んだ音（動画の URL・音源と組）。同じ組なら読み込み直さない
-    tracks: Option<(String, PathBuf, Arc<Tracks>)>,
+    /// 読み込んだ音と、その動画の URL・音源・元動画の音声を含むか。同じなら読み込み直さない
+    tracks: Option<PreparedTracks>,
     player: Option<Player>,
+}
+
+struct PreparedTracks {
+    url: String,
+    audio: PathBuf,
+    /// 元動画の音声を含むか（取得できていなかった後に取得できたら、読み込み直す）
+    has_reference: bool,
+    tracks: Arc<Tracks>,
 }
 
 /// 取得済みの元動画の音声。
@@ -259,18 +267,17 @@ impl MuxerService for LocalService {
         url: String,
         audio: PathBuf,
     ) -> impl Future<Output = Result<(), ServiceError>> {
-        let prepared = self
-            .preview
-            .borrow()
-            .tracks
-            .as_ref()
-            .is_some_and(|(u, a, _)| *u == url && *a == audio);
         let runner = Runner::new(self.tools.clone());
         // 元動画に音声が無い（または取得できていない）場合は、音源だけを鳴らす
         let reference = lock(&self.reference)
             .as_ref()
             .filter(|r| r.url == url)
             .map(|r| r.path.clone());
+        let has_reference = reference.is_some();
+        let prepared =
+            self.preview.borrow().tracks.as_ref().is_some_and(|p| {
+                p.url == url && p.audio == audio && p.has_reference == has_reference
+            });
         let source = audio.clone();
         let result = (!prepared).then(|| {
             run_in_background(
@@ -299,7 +306,12 @@ impl MuxerService for LocalService {
                 return Ok(());
             };
             let tracks = flatten(result.await)?;
-            self.preview.borrow_mut().tracks = Some((url, audio, Arc::new(tracks)));
+            self.preview.borrow_mut().tracks = Some(PreparedTracks {
+                url,
+                audio,
+                has_reference,
+                tracks: Arc::new(tracks),
+            });
             Ok(())
         }
     }
@@ -308,10 +320,11 @@ impl MuxerService for LocalService {
         let mut preview = self.preview.borrow_mut();
         // 前の再生を止めてから始める
         preview.player = None;
-        let (_, _, tracks) = preview
+        let tracks = &preview
             .tracks
             .as_ref()
-            .ok_or_else(|| ServiceError::new(ErrorKind::Preview, "preview is not prepared"))?;
+            .ok_or_else(|| ServiceError::new(ErrorKind::Preview, "preview is not prepared"))?
+            .tracks;
         let from_frame = (from_secs.max(0.0) * f64::from(PREVIEW_RATE)).round() as i64;
         let player = Player::start(Arc::clone(tracks), from_frame, &preview_mix(mix))
             .map_err(|e| ServiceError::new(ErrorKind::Preview, e))?;

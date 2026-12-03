@@ -61,6 +61,11 @@ export component AppWindow inherits Window {
     in property <float> normalized-gain: 1;
     in-out property <int> auto-state;
     in-out property <float> handle-ratio: 0.1;
+    in property <bool> playing;
+    in property <bool> preview-preparing;
+    in property <float> play-position;
+    in-out property <float> preview-balance: 0.5;
+    in-out property <bool> preview-split;
     // 作成中
     in property <float> job-progress;
     in property <string> job-status;
@@ -81,6 +86,7 @@ export component AppWindow inherits Window {
     callback audio-cleared();
     callback open-align();
     callback auto-align();
+    callback toggle-play();
     callback back-to-input();
     callback start-job();
     callback cancel-job();
@@ -155,6 +161,13 @@ export component AppWindow inherits Window {
         normalized-gain: root.normalized-gain;
         auto-state <=> root.auto-state;
         handle-ratio <=> root.handle-ratio;
+        playing: root.playing;
+        preview-preparing: root.preview-preparing;
+        play-position: root.play-position;
+        preview-balance <=> root.preview-balance;
+        preview-split <=> root.preview-split;
+        active: root.screen == Screen.align && !root.moving;
+        toggle-play => { root.toggle-play(); }
         auto-align => { root.auto-align(); }
         back => { root.back-to-input(); }
     }

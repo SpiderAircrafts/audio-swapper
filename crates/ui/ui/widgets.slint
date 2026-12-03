@@ -30,7 +30,7 @@ export component WindowButton inherits Rectangle {
 }
 
 // 小さな文字ボタン（貼付・変更 など）。記号はフォントに依存しないよう図形で描く
-// icon: 0=なし 1=閉じる（×） 2=追加（＋） 3=貼り付け（クリップボード） 4=左向きのシェブロン（戻る）
+// icon: 0=なし 1=閉じる（×） 2=追加（＋） 3=貼り付け（クリップボード） 4=左向きのシェブロン（戻る） 5=再生 6=停止
 export component PillButton inherits Rectangle {
     in property <string> text;
     in property <int> icon;
@@ -59,6 +59,8 @@ export component PillButton inherits Rectangle {
             commands: root.icon == 1 ? "M 3 3 L 13 13 M 13 3 L 3 13"
                 : root.icon == 2 ? "M 8 2 L 8 14 M 2 8 L 14 8"
                 : root.icon == 4 ? "M 10.5 2 L 4.5 8 L 10.5 14"
+                : root.icon == 5 ? "M 4.5 2.5 L 13 8 L 4.5 13.5 Z"
+                : root.icon == 6 ? "M 3.5 3.5 L 12.5 3.5 L 12.5 12.5 L 3.5 12.5 Z"
                 : "M 5.5 1.5 L 10.5 1.5 L 10.5 4 L 5.5 4 Z M 5.5 2.75 L 3 2.75 L 3 14.5 L 13 14.5 L 13 2.75 L 10.5 2.75 M 5.5 8 L 10.5 8 M 5.5 11 L 9 11";
         }
         if root.text != "": Text {
@@ -106,6 +108,49 @@ export component Wave inherits Path {
     viewbox-width: 1000;
     viewbox-height: 2;
     fit: fill;
+}
+
+// 混ぜ具合などを選ぶ横長のスライダー（0.0〜1.0）。中央に目印を付け、ダブルクリックで中央へ戻す
+export component MixSlider inherits Rectangle {
+    in-out property <float> value: 0.5;
+    property <length> knob: 14px;
+
+    width: 110px;
+    height: 34px;
+    Rectangle {
+        y: (root.height - self.height) / 2;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.toggle-off;
+    }
+    // 中央の目印
+    Rectangle {
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        width: 2px;
+        height: 10px;
+        background: Theme.text-faint;
+    }
+    Rectangle {
+        x: (root.width - root.knob) * clamp(root.value, 0, 1);
+        y: (root.height - self.height) / 2;
+        width: root.knob;
+        height: root.knob;
+        border-radius: root.knob / 2;
+        background: touch.pressed || touch.has-hover ? Theme.text : Theme.toggle-knob;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down) {
+                root.value = clamp((self.mouse-x - root.knob / 2) / (root.width - root.knob), 0, 1);
+            }
+        }
+        moved => {
+            root.value = clamp((self.mouse-x - root.knob / 2) / (root.width - root.knob), 0, 1);
+        }
+        double-clicked => { root.value = 0.5; }
+    }
 }
 
 // チェックボックス（角丸四角の枠。ON で青く塗り、白いチェックを描く）。文字を押しても切り替わる
