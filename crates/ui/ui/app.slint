@@ -85,7 +85,8 @@ export component AppWindow inherits Window {
     }
 
     // 画面（スタック方式：手前のカードが上へ取り除かれ、下のカードが現れる）
-    // 後に書いた要素ほど手前に描かれるため、奥の画面から順に置く
+    // 後に書いた要素ほど手前に描かれるため、奥の画面から順に置く。
+    // 取り除いたカードは画面外に残るため、遷移中以外は描かない（サイズ変更時に上から覗くのを防ぐ）
     property <int> index: root.screen == Screen.preparing ? 0
         : root.screen == Screen.input ? 1
         : root.screen == Screen.creating ? 2 : 3;
@@ -93,6 +94,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         y: root.index > 3 ? -root.height : 0px;
+        visible: root.index <= 3 || root.moving;
         animate y { duration: 420ms; easing: ease-in-out-quart; }
         output-name: root.output-name;
         output-meta: root.output-meta;
@@ -105,6 +107,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         y: root.index > 2 ? -root.height : 0px;
+        visible: root.index <= 2 || root.moving;
         animate y { duration: 420ms; easing: ease-in-out-quart; }
         progress: root.job-progress;
         status: root.job-status;
@@ -114,6 +117,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         y: root.index > 1 ? -root.height : 0px;
+        visible: root.index <= 1 || root.moving;
         animate y { duration: 420ms; easing: ease-in-out-quart; }
         url-text <=> root.url-text;
         video-state: root.video-state;
@@ -134,6 +138,7 @@ export component AppWindow inherits Window {
         width: root.width;
         height: root.height;
         y: root.index > 0 ? -root.height : 0px;
+        visible: root.index <= 0 || root.moving;
         animate y { duration: 420ms; easing: ease-in-out-quart; }
         progress: root.prep-progress;
         status: root.prep-status;

@@ -35,14 +35,15 @@ export component PillButton inherits Rectangle {
     in property <string> text;
     in property <int> icon;
     in property <bool> enabled: true;
+    in property <length> font-size: Theme.button-size;
     callback clicked;
 
-    height: 30px;
-    min-width: row.preferred-width + 24px;
-    border-radius: 8px;
-    border-width: 1px;
-    border-color: Theme.border;
-    background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : Theme.surface-raised;
+    // 窓操作ボタンと同様、ホバーされるまでは枠も背景も出さない
+    height: 34px;
+    min-width: row.preferred-width + 32px;
+    border-radius: 10px;
+    background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent;
+    animate background { duration: 120ms; }
     opacity: enabled ? 1 : 0.4;
     row := HorizontalLayout {
         alignment: center;
@@ -62,7 +63,7 @@ export component PillButton inherits Rectangle {
         if root.text != "": Text {
             text: root.text;
             color: Theme.text;
-            font-size: Theme.small-size;
+            font-size: root.font-size;
             vertical-alignment: center;
         }
     }
@@ -105,14 +106,27 @@ export component NextArrow inherits Rectangle {
     in property <bool> active;
     in property <bool> hidden;
     callback clicked;
-    property <float> depth: active ? 1 : 0;
+    property <float> depth: 0;
 
     width: 64px;
     height: 40px;
-    opacity: hidden ? 0 : active ? 1 : 0;
-    // 現れるときは、消えるときの半分の時間で素早く出す
-    animate opacity { duration: root.active && !root.hidden ? 110ms : 220ms; }
-    animate depth { duration: root.active ? 210ms : 420ms; easing: ease-out-back; }
+    opacity: 0;
+    // 現れるときは、消えるときの半分の時間で素早く出す。
+    // 条件で時間を切り替える animate ではなく、状態の出入りごとに時間を明示する
+    states [
+        shown when root.active && !root.hidden: {
+            opacity: 1;
+            depth: 1;
+            in {
+                animate opacity { duration: 110ms; }
+                animate depth { duration: 210ms; easing: ease-out-back; }
+            }
+            out {
+                animate opacity { duration: 220ms; }
+                animate depth { duration: 420ms; easing: ease-in-out-quart; }
+            }
+        }
+    ]
     Rectangle {
         border-radius: 12px;
         background: touch.has-hover && active ? Theme.control-hover : transparent;
@@ -255,23 +269,14 @@ export component ProgressBackdrop inherits Rectangle {
             y: root.height / 1px;
         }
     }
-    // 境界とともに進む％の表示
-    Rectangle {
-        x: clamp(root.edge - self.width - 16px, 16px, root.width - self.width - 16px);
-        y: root.height - self.height - 28px;
-        width: percent.preferred-width + 20px;
-        height: 32px;
-        border-radius: 8px;
-        border-width: 1px;
-        border-color: #ffffff33;
-        background: #00000080;
-        percent := Text {
-            text: round(root.progress * 100) + "%";
-            color: Theme.text;
-            font-size: 15px;
-            font-weight: 600;
-            horizontal-alignment: center;
-            vertical-alignment: center;
-        }
+    // 境界とともに進む％の表示。波の左側に固定の余白で置き、序盤は左に見切れてもよい
+    Text {
+        x: root.edge - self.width - 28px;
+        y: root.height - self.height - 16px;
+        text: round(root.progress * 100) + "%";
+        color: Theme.text;
+        font-family: Theme.mono-font;
+        font-size: Theme.progress-size;
+        horizontal-alignment: right;
     }
 }

@@ -162,13 +162,23 @@ export component InputScreen inherits ScreenCard {
             height: root.content-height * 0.4;
             spacing: root.label-gap;
             SectionLabel { icon: 0; accent: Theme.accent-url; text: "URL"; }
-            VerticalLayout {
-                alignment: center;
-                spacing: 12px;
-                HorizontalLayout {
+            // 入力欄と動画情報カードは、カードが出るときに入力欄を 800ms かけて押し上げ、
+            // 開始 500ms 後から 400ms かけてカードをフェードインさせる
+            url-column := Rectangle {
+                property <bool> has-card: root.video-state != 0;
+                property <length> row-height: 36px;
+                property <length> card-height: 64px;
+                property <length> gap: 12px;
+
+                url-row := HorizontalLayout {
+                    width: parent.width;
+                    height: url-column.row-height;
+                    y: url-column.has-card
+                        ? (url-column.height - (url-column.row-height + url-column.gap + url-column.card-height)) / 2
+                        : (url-column.height - url-column.row-height) / 2;
+                    animate y { duration: 800ms; easing: ease-in-out-quart; }
                     spacing: 8px;
                     Rectangle {
-                        height: 36px;
                         url-input := TextInput {
                             y: 4px;
                             height: 28px;
@@ -212,13 +222,25 @@ export component InputScreen inherits ScreenCard {
                         clicked => { root.paste-requested(); }
                     }
                 }
+
                 // 動画情報カード（右上の ✕ で URL を取り消す）
-                if root.video-state != 0: Rectangle {
-                    height: 64px;
+                video-card := Rectangle {
+                    y: url-row.y + url-column.row-height + url-column.gap;
+                    height: url-column.card-height;
+                    opacity: 0;
+                    // 見えていない間は ✕ などを押せないようにする
+                    visible: url-column.has-card || self.opacity > 0.001;
                     border-radius: 12px;
                     border-width: 1px;
                     border-color: root.video-state == 3 ? Theme.error : Theme.accent-url.with-alpha(0.35);
                     background: root.video-state == 3 ? Theme.error-bg : Theme.accent-url-bg.with-alpha(0.5);
+                    states [
+                        shown when url-column.has-card: {
+                            opacity: 1;
+                            in { animate opacity { delay: 500ms; duration: 400ms; } }
+                            out { animate opacity { duration: 150ms; } }
+                        }
+                    ]
                     HorizontalLayout {
                         padding: 12px;
                         padding-right: 40px;
@@ -404,23 +426,6 @@ export component DoneScreen inherits ScreenCard {
         padding-right: Theme.side-padding;
         spacing: 14px;
         alignment: center;
-        HorizontalLayout {
-            alignment: center;
-            Rectangle {
-                width: badge.preferred-width + 40px;
-                height: 28px;
-                border-radius: 14px;
-                background: Theme.success-bg;
-                border-width: 1px;
-                border-color: Theme.success.with-alpha(0.4);
-                HorizontalLayout {
-                    alignment: center;
-                    spacing: 6px;
-                    LineIcon { kind: 4; stroke: Theme.success; width: 14px; height: 14px; y: 7px; }
-                    badge := Text { text: "エンコード完了"; color: Theme.success; font-size: Theme.small-size; vertical-alignment: center; }
-                }
-            }
-        }
         Text {
             text: "合成完了";
             color: Theme.text;
@@ -476,9 +481,11 @@ export component DoneScreen inherits ScreenCard {
             font-size: Theme.small-size;
             horizontal-alignment: center;
         }
+        // 説明文から余白を取って置く
+        Rectangle { height: 28px; }
         HorizontalLayout {
             alignment: center;
-            PillButton { icon: 2; text: "新しく作る"; clicked => { root.new-job(); } }
+            PillButton { icon: 2; text: "新しく作る"; font-size: 16px; clicked => { root.new-job(); } }
         }
     }
 }
