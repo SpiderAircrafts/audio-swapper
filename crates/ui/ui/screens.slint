@@ -87,7 +87,7 @@ component CornerClose inherits Rectangle {
     callback clicked;
     width: 26px;
     height: 26px;
-    border-radius: 6px;
+    border-radius: Theme.control-radius;
     background: touch.has-hover ? Theme.control-hover : transparent;
     Path {
         width: 10px;
@@ -425,7 +425,7 @@ export component CreatingScreen inherits ProgressScreen {
         y: 60px;
         width: cancel-row.preferred-width + 28px;
         height: 32px;
-        border-radius: 8px;
+        border-radius: Theme.control-radius;
         background: cancel-touch.has-hover ? Theme.close-hover : #00000099;
         border-width: 1px;
         border-color: #ffffff33;

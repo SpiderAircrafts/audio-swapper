@@ -9,7 +9,7 @@ export component WindowButton inherits Rectangle {
 
     width: 44px;
     height: 34px;
-    border-radius: 10px;
+    border-radius: Theme.control-radius;
     background: touch.pressed ? (danger ? Theme.close-hover.darker(20%) : Theme.control-pressed)
         : touch.has-hover ? (danger ? Theme.close-hover : Theme.control-hover)
         : transparent;
@@ -43,7 +43,7 @@ export component PillButton inherits Rectangle {
     // 主な操作以外は、窓操作ボタンと同様にホバーされるまで枠も背景も出さない
     height: 34px;
     min-width: row.preferred-width + 32px;
-    border-radius: 10px;
+    border-radius: Theme.control-radius;
     background: root.primary
         ? (!enabled ? Theme.button-primary : touch.pressed ? Theme.button-primary-pressed : touch.has-hover ? Theme.button-primary-hover : Theme.button-primary)
         : (!enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent);
@@ -90,7 +90,7 @@ export component ToggleSwitch inherits Rectangle {
     opacity: root.enabled ? 1 : 0.4;
     width: 48px;
     height: 26px;
-    border-radius: 6px;
+    border-radius: Theme.control-radius;
     background: checked ? Theme.toggle-on : Theme.toggle-off;
     animate background { duration: 150ms; }
     Rectangle {
@@ -259,7 +259,7 @@ export component NextArrow inherits Rectangle {
         }
     ]
     Rectangle {
-        border-radius: 12px;
+        border-radius: Theme.control-radius;
         background: touch.has-hover && active ? Theme.control-hover : transparent;
     }
     Path {
