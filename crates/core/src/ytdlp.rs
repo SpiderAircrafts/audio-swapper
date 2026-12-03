@@ -137,8 +137,38 @@ pub struct VideoInfo {
     /// 動画の長さ（秒）
     pub duration: Option<f64>,
     pub formats: Vec<Format>,
+    /// 代表のサムネイル画像の URL
+    pub thumbnail: Option<String>,
+    /// サムネイル画像の候補（大きさ違い・形式違い）
+    pub thumbnails: Vec<Thumbnail>,
     /// 取得したそのままの内容（`-J` の出力）。ダウンロード時に yt-dlp へ渡して取得し直しを省く
     pub source_json: String,
+}
+
+/// サムネイル画像の候補。大きさは分からないこともある
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct Thumbnail {
+    pub url: String,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
+}
+
+/// 入力画面のカードに出すサムネイルの URL を選ぶ。
+///
+/// カードに小さく出すだけなので、16:9 で幅 320 以上のうち最も小さいものを選ぶ（4:3 の画像は
+/// 上下に黒い帯が入るため使わない）。大きさの分かる候補が無ければ代表のサムネイルを使う
+pub fn select_thumbnail(info: &VideoInfo) -> Option<&str> {
+    info.thumbnails
+        .iter()
+        .filter(|t| match (t.width, t.height) {
+            (Some(w), Some(h)) if h > 0 => {
+                w >= 320 && (w as f32 / h as f32 - 16.0 / 9.0).abs() < 0.05
+            }
+            _ => false,
+        })
+        .min_by_key(|t| t.width)
+        .map(|t| t.url.as_str())
+        .or(info.thumbnail.as_deref())
 }
 
 /// `yt-dlp -J` の JSON のうち読み取る項目。
@@ -150,6 +180,9 @@ struct RawVideoInfo {
     uploader: Option<String>,
     duration: Option<f64>,
     formats: Vec<Format>,
+    thumbnail: Option<String>,
+    #[serde(default)]
+    thumbnails: Vec<Thumbnail>,
 }
 
 /// `yt-dlp -J` の出力（JSON文字列）を解釈する。
@@ -162,6 +195,8 @@ pub fn parse_video_info(json: &str) -> Result<VideoInfo, serde_json::Error> {
         channel: raw.channel.or(raw.uploader),
         duration: raw.duration,
         formats: raw.formats,
+        thumbnail: raw.thumbnail,
+        thumbnails: raw.thumbnails,
         source_json: json.to_string(),
     })
 }
@@ -843,5 +878,65 @@ mod tests {
         };
 
         assert_eq!(select_audio(&[video_only("299"), silent]), None);
+    }
+
+    fn thumbnail(url: &str, size: Option<(u32, u32)>) -> Thumbnail {
+        Thumbnail {
+            url: url.to_string(),
+            width: size.map(|s| s.0),
+            height: size.map(|s| s.1),
+        }
+    }
+
+    #[test]
+    fn 入力画面のサムネイルには16対9で幅320以上のうち最も小さいものを選ぶ() {
+        // カードに小さく出すだけなので、大きな画像はダウンロードしない。
+        // 4:3 の画像は上下に黒い帯が入るため使わない
+        let info = VideoInfo {
+            thumbnails: vec![
+                thumbnail("t168.jpg", Some((168, 94))),
+                thumbnail("t336.jpg", Some((336, 188))),
+                thumbnail("hq.jpg", Some((480, 360))),
+                thumbnail("t720.webp", None),
+                thumbnail("t1280.jpg", Some((1280, 720))),
+            ],
+            thumbnail: Some("max.jpg".into()),
+            ..parse_video_info(r#"{"id": "x", "title": "t", "formats": []}"#).unwrap()
+        };
+
+        assert_eq!(select_thumbnail(&info), Some("t336.jpg"));
+    }
+
+    #[test]
+    fn 大きさの分かるサムネイルが無ければ代表のサムネイルを使う() {
+        let info = VideoInfo {
+            thumbnails: vec![thumbnail("a.webp", None)],
+            thumbnail: Some("max.jpg".into()),
+            ..parse_video_info(r#"{"id": "x", "title": "t", "formats": []}"#).unwrap()
+        };
+
+        assert_eq!(select_thumbnail(&info), Some("max.jpg"));
+    }
+
+    #[test]
+    fn 動画情報からサムネイルの一覧を読み取る() {
+        let json = r#"{"id": "x", "title": "t", "formats": [],
+            "thumbnail": "https://i.ytimg.com/vi/x/maxresdefault.jpg",
+            "thumbnails": [{"url": "https://i.ytimg.com/vi/x/a.jpg", "width": 336, "height": 188},
+                           {"url": "https://i.ytimg.com/vi_webp/x/b.webp", "preference": 0}]}"#;
+
+        let info = parse_video_info(json).unwrap();
+
+        assert_eq!(
+            info.thumbnail.as_deref(),
+            Some("https://i.ytimg.com/vi/x/maxresdefault.jpg")
+        );
+        assert_eq!(
+            info.thumbnails,
+            vec![
+                thumbnail("https://i.ytimg.com/vi/x/a.jpg", Some((336, 188))),
+                thumbnail("https://i.ytimg.com/vi_webp/x/b.webp", None),
+            ]
+        );
     }
 }
