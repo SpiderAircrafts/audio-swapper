@@ -17,7 +17,7 @@ use crate::loudness::{Loudness, build_measure_args, parse_loudnorm_output};
 use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
-use crate::thumbnail::thumbnail_args;
+use crate::thumbnail::{glow_args, thumbnail_args};
 use crate::waveform::{
     decode_args, decode_head_args, decode_range_args, decode_stereo_args, samples_from_f32le,
     samples_from_s16le,
@@ -154,6 +154,17 @@ impl Runner {
             .map(OsString::from)
             .collect();
         args.extend(thumbnail_args(video, at_secs, dest));
+        self.run(Tool::Ffmpeg, args).await?;
+        Ok(())
+    }
+
+    /// サムネイル画像 `thumbnail` から、シアターブラーの画像を `dest` へ書き出す。
+    pub async fn make_glow(&self, thumbnail: &Path, dest: &Path) -> Result<(), Error> {
+        let mut args: Vec<OsString> = ["-hide_banner", "-nostdin", "-v", "error", "-y"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        args.extend(glow_args(thumbnail, dest));
         self.run(Tool::Ffmpeg, args).await?;
         Ok(())
     }

@@ -549,3 +549,40 @@ async fn 実際のffmpegで音声ファイルから10msごとの波形を作れ�
         .0;
     assert!((99..=100).contains(&loudest), "{loudest}");
 }
+
+/// 画像の `x`, `y` の画素の透明度（0=透明 … 255=不透明）
+fn alpha_at(tools: &Toolset, image: &Path, x: u32, y: u32) -> u8 {
+    let output = Command::new(tools.path(Tool::Ffmpeg))
+        .args(["-v", "error", "-i"])
+        .arg(image)
+        .args([
+            "-vf",
+            &format!("crop=1:1:{x}:{y},format=rgba"),
+            "-f",
+            "rawvideo",
+            "-",
+        ])
+        .output()
+        .unwrap();
+    output.stdout[3]
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegでサムネイルから端が透明に溶けるシアターブラーの画像を作れる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let thumbnail = generate(
+        &tools,
+        &dir.path().join("thumb.png"),
+        &["-f", "lavfi", "-i", "testsrc2=s=640x360", "-frames:v", "1"],
+    );
+    let glow = dir.path().join("glow.png");
+    let runner = Runner::new(tools.clone());
+
+    runner.make_glow(&thumbnail, &glow).await.unwrap();
+
+    // 画像の端は透明で、中央（動画に重なる部分）は不透明
+    assert_eq!(alpha_at(&tools, &glow, 0, 0), 0);
+    assert_eq!(alpha_at(&tools, &glow, 192, 150), 255);
+}
