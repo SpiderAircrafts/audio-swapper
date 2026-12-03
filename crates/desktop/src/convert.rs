@@ -4,7 +4,7 @@ use audio_swapper_core::install::update::{EnsureReport, InstallEvent};
 use audio_swapper_core::pipeline::{Event, Warning};
 use std::path::Path;
 
-use audio_swapper_core::probe::{AudioWarning, SourceAudio};
+use audio_swapper_core::probe::{AudioWarning, SourceAudio, audio_warnings};
 use audio_swapper_core::ytdlp::{VideoInfo, select_best_video};
 use audio_swapper_service::{
     AudioPreview, JobEvent, JobWarning, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
@@ -99,6 +99,11 @@ pub fn audio_preview(path: &Path, size_bytes: u64, audio: &SourceAudio) -> Audio
             .unwrap_or_default(),
         duration_secs: audio.duration_secs,
         size_bytes,
+        // 第1段階ではノーマライズを常に有効にするため、浮動小数点 PCM の警告はその前提の文面にする
+        warnings: audio_warnings(audio)
+            .into_iter()
+            .map(|w| job_warning(Warning::Audio(w), true))
+            .collect(),
     }
 }
 
@@ -279,7 +284,30 @@ mod tests {
                 file_name: "歌.wav".into(),
                 duration_secs: 40.0,
                 size_bytes: 8_420_000,
+                warnings: vec![],
             }
+        );
+    }
+
+    #[test]
+    fn 推奨形式でない音声は解析した時点で警告を含める() {
+        // 処理を始める前に、音源を差し替えるかどうか判断できるようにするため
+        let audio = audio_swapper_core::probe::SourceAudio {
+            codec: "pcm_s16le".into(),
+            container: "wav".into(),
+            sample_rate: Some(44100),
+            bit_depth: Some(16),
+            duration_secs: 40.0,
+        };
+
+        let preview = audio_preview(std::path::Path::new("mix.wav"), 1, &audio);
+
+        assert_eq!(
+            preview.warnings,
+            vec![
+                JobWarning::SampleRate { actual: 44100 },
+                JobWarning::BitDepth { actual: 16 },
+            ]
         );
     }
 }

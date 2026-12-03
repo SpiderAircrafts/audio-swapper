@@ -74,6 +74,8 @@ pub struct AudioPreview {
     pub file_name: String,
     pub duration_secs: f64,
     pub size_bytes: u64,
+    /// 推奨形式（48kHz / 24bit リニア PCM）との差異。処理を始める前に知らせるため解析時に求める
+    pub warnings: Vec<JobWarning>,
 }
 
 /// 処理の進行状況の通知。

@@ -119,6 +119,8 @@ impl MuxerService for FakeService {
                         .unwrap_or_default(),
                     duration_secs: 40.0,
                     size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+                    // 警告の表示を確認できるよう、常に1件返す
+                    warnings: vec![JobWarning::SampleRate { actual: 44100 }],
                 })
             },
             |_| {},
