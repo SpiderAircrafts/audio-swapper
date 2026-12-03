@@ -67,8 +67,9 @@ export component AlignScreen inherits ScreenCard {
     in-out property <bool> normalize;
     // ノーマライズしたときの音量の倍率（1 以下）。音源の波形の高さに反映する
     in property <float> normalized-gain: 1;
-    // 自動で合わせる: 0=待機 1=推定中 2=合わせられなかった
-    in property <int> auto-state;
+    // 自動で合わせる: 0=待機 1=推定中 2=合わせられなかった 3=自信が低い。
+    // 2・3 の知らせは、利用者が手で位置を変えたら消す（推定した位置ではなくなるため）
+    in-out property <int> auto-state;
     // 目印の縦ハンドルの位置（動画の長さに対する割合）。出力には影響しない
     in-out property <float> handle-ratio: 0.1;
 
@@ -104,6 +105,13 @@ export component AlignScreen inherits ScreenCard {
         : 600;
     property <int> tick-count: floor(root.duration-secs / root.tick-interval) + 1;
 
+    // 手で位置を変えたら、自動で合わせた結果についての知らせを消す
+    function adjusted-by-hand() {
+        if (root.auto-state != 1) {
+            root.auto-state = 0;
+        }
+    }
+
     // 秒を「分:秒」で表す
     pure function clock(secs: int) -> string {
         return floor(secs / 60) + ":" + (mod(secs, 60) < 10 ? "0" : "") + mod(secs, 60);
@@ -123,9 +131,9 @@ export component AlignScreen inherits ScreenCard {
             clicked => { root.back(); }
         }
         Rectangle { horizontal-stretch: 1; }
-        if root.auto-state == 2: Text {
+        if root.auto-state == 2 || root.auto-state == 3: Text {
             horizontal-stretch: 0;
-            text: @tr("align.auto.not-found");
+            text: root.auto-state == 2 ? @tr("align.auto.not-found") : @tr("align.auto.low-confidence");
             color: Theme.text-dim;
             font-size: Theme.small-size;
             vertical-alignment: center;
@@ -240,6 +248,7 @@ export component AlignScreen inherits ScreenCard {
             pointer-event(event) => {
                 if (event.kind == PointerEventKind.down) {
                     self.start-offset = root.offset;
+                    root.adjusted-by-hand();
                 }
             }
             moved => {
@@ -292,8 +301,8 @@ export component AlignScreen inherits ScreenCard {
         width: root.track-width;
         height: root.row-height;
         spacing: 2px;
-        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.minus10"); clicked => { root.offset -= 10; } }
-        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.minus1"); clicked => { root.offset -= 1; } }
+        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.minus10"); clicked => { root.offset -= 10; root.adjusted-by-hand(); } }
+        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.minus1"); clicked => { root.offset -= 1; root.adjusted-by-hand(); } }
         Text {
             horizontal-stretch: 0;
             min-width: 180px;
@@ -304,14 +313,17 @@ export component AlignScreen inherits ScreenCard {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.plus1"); clicked => { root.offset += 1; } }
-        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.plus10"); clicked => { root.offset += 10; } }
+        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.plus1"); clicked => { root.offset += 1; root.adjusted-by-hand(); } }
+        PillButton { horizontal-stretch: 0; text: @tr("align.nudge.plus10"); clicked => { root.offset += 10; root.adjusted-by-hand(); } }
         Rectangle { horizontal-stretch: 0; width: 12px; }
         PillButton {
             horizontal-stretch: 0;
             text: @tr("align.reset");
             enabled: root.offset != 0;
-            clicked => { root.offset = 0; }
+            clicked => {
+                root.offset = 0;
+                root.adjusted-by-hand();
+            }
         }
         Rectangle { horizontal-stretch: 1; }
         CheckBox {

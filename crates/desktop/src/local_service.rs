@@ -19,8 +19,8 @@ use audio_swapper_core::pipeline::{
 use audio_swapper_core::runner::Runner;
 use audio_swapper_core::ytdlp::VideoInfo;
 use audio_swapper_service::{
-    AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, ServiceError,
-    ToolsEvent, ToolsReport, VideoPreview, Waveform,
+    AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, OffsetEstimate,
+    ServiceError, ToolsEvent, ToolsReport, VideoPreview, Waveform,
 };
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -28,7 +28,7 @@ use tokio::task::JoinError;
 
 use crate::background::{Notifier, run_in_background};
 use crate::convert::{
-    audio_preview, job_event, tools_event, tools_report, video_preview, waveform,
+    audio_preview, job_event, offset_estimate, tools_event, tools_report, video_preview, waveform,
 };
 use crate::output::{output_dir, thumbnail_dir, timestamped_output};
 
@@ -217,7 +217,7 @@ impl MuxerService for LocalService {
         &self,
         url: String,
         audio: PathBuf,
-    ) -> impl Future<Output = Result<Option<i64>, ServiceError>> {
+    ) -> impl Future<Output = Result<Option<OffsetEstimate>, ServiceError>> {
         let runner = Runner::new(self.tools.clone());
         let reference = lock(&self.reference)
             .as_ref()
@@ -231,7 +231,7 @@ impl MuxerService for LocalService {
                 })?;
                 estimate_offset(&runner, &reference, &audio)
                     .await
-                    .map(|estimate| estimate.map(|e| e.samples))
+                    .map(|estimate| estimate.map(offset_estimate))
                     .map_err(|e| ServiceError::new(ErrorKind::Alignment, e))
             },
             |_| {},

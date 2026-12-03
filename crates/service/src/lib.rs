@@ -44,13 +44,14 @@ pub trait MuxerService {
         duration_secs: f64,
     ) -> impl Future<Output = Result<f64, ServiceError>>;
 
-    /// 音源をずらす量（出力の 48kHz での標本数）を推定する（自動で合わせる）。
-    /// 一致する位置を決めきれなければ `None`。[`Self::load_reference`] の後に呼ぶ
+    /// 音源をずらす量を推定する（自動で合わせる）。一致する位置が際立たない場合も候補を返し、
+    /// 自信の有無を添える。どちらかが無音などで手がかりが無ければ `None`。
+    /// [`Self::load_reference`] の後に呼ぶ
     fn estimate_offset(
         &self,
         url: String,
         audio: PathBuf,
-    ) -> impl Future<Output = Result<Option<i64>, ServiceError>>;
+    ) -> impl Future<Output = Result<Option<OffsetEstimate>, ServiceError>>;
 
     /// 音源を差し替えた動画を作る。
     ///
@@ -100,6 +101,15 @@ pub struct AudioPreview {
     /// 推奨形式（48kHz / 24bit リニア PCM）との差異。処理を始める前に知らせるため解析時に求める
     pub warnings: Vec<JobWarning>,
     pub waveform: Waveform,
+}
+
+/// 推定した、音源をずらす量。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OffsetEstimate {
+    /// 出力の 48kHz での標本数。正で音源を遅らせ、負で早める
+    pub samples: i64,
+    /// 一致する位置が十分に際立っていたか。際立たなければ画面で「自信が低い」と知らせる
+    pub confident: bool,
 }
 
 /// 波形の表示用データ。

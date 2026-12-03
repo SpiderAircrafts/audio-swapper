@@ -68,6 +68,9 @@ msgstr "推定中…"
 msgid "align.auto.not-found"
 msgstr "自動では合わせられませんでした"
 
+msgid "align.auto.low-confidence"
+msgstr "自信が低い推定です"
+
 msgid "align.reference.label"
 msgstr "元動画"
 

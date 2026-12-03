@@ -42,6 +42,7 @@ mod auto {
     pub const IDLE: i32 = 0;
     pub const RUNNING: i32 = 1;
     pub const NOT_FOUND: i32 = 2;
+    pub const LOW_CONFIDENCE: i32 = 3;
 }
 
 /// 音源カードの小さな波形の列数（幅 140px に足りる程度）
@@ -434,9 +435,14 @@ impl<S: MuxerService + 'static> Controller<S> {
                 return;
             };
             match result {
-                Ok(Some(offset)) => {
-                    app.set_align_offset(clamp_to_i32(offset));
-                    app.set_auto_state(auto::IDLE);
+                Ok(Some(estimate)) => {
+                    app.set_align_offset(clamp_to_i32(estimate.samples));
+                    // 際立たない場合も候補の位置へ動かし、自信が低いことを知らせる
+                    app.set_auto_state(if estimate.confident {
+                        auto::IDLE
+                    } else {
+                        auto::LOW_CONFIDENCE
+                    });
                 }
                 Ok(None) => app.set_auto_state(auto::NOT_FOUND),
                 Err(e) => {

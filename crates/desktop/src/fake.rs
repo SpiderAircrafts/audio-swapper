@@ -3,12 +3,12 @@
 
 use std::future::Future;
 use std::path::PathBuf;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::Duration;
 
 use audio_swapper_service::{
     AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, JobWarning, MuxerService,
-    ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary, Waveform,
+    OffsetEstimate, ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary, Waveform,
 };
 use tokio::runtime::Runtime;
 use tokio::time::sleep;
@@ -18,8 +18,8 @@ use crate::output::output_dir;
 
 pub struct FakeService {
     runtime: Runtime,
-    /// 自動の位置合わせの結果を、提案できる・できないで交互に返すための状態
-    alignment_found: AtomicBool,
+    /// 自動の位置合わせの結果を、自信あり → 自信が低い → 手がかりなし の順に返すための回数
+    alignment_calls: AtomicU8,
 }
 
 /// 偽の元動画の音声は、音源より 1.2 秒遅れて同じ内容が始まる（自動で合わせると +57,600 標本）
@@ -52,7 +52,7 @@ impl FakeService {
                 .enable_time()
                 .build()
                 .expect("ランタイムを起動できる"),
-            alignment_found: AtomicBool::new(true),
+            alignment_calls: AtomicU8::new(0),
         }
     }
 }
@@ -210,14 +210,17 @@ impl MuxerService for FakeService {
         &self,
         _url: String,
         _audio: PathBuf,
-    ) -> impl Future<Output = Result<Option<i64>, ServiceError>> {
-        // 提案できる場合とできない場合の表示を確認できるよう、交互に返す
-        let found = self.alignment_found.fetch_xor(true, Ordering::Relaxed);
+    ) -> impl Future<Output = Result<Option<OffsetEstimate>, ServiceError>> {
+        // それぞれの場合の表示を確認できるよう、自信あり → 自信が低い → 手がかりなし の順に返す
+        let call = self.alignment_calls.fetch_add(1, Ordering::Relaxed) % 3;
         let task = run_in_background(
             self.runtime.handle(),
             move |_: Notifier<()>| async move {
                 sleep(Duration::from_millis(900)).await;
-                found.then_some(FAKE_REFERENCE_DELAY_PEAKS as i64 * 480)
+                (call < 2).then_some(OffsetEstimate {
+                    samples: FAKE_REFERENCE_DELAY_PEAKS as i64 * 480,
+                    confident: call == 0,
+                })
             },
             |_| {},
         );

@@ -8,8 +8,8 @@ use audio_swapper_core::probe::{AudioWarning, SourceAudio, audio_warnings};
 use audio_swapper_core::waveform::PEAKS_PER_SEC;
 use audio_swapper_core::ytdlp::{VideoInfo, select_best_video};
 use audio_swapper_service::{
-    AudioPreview, JobEvent, JobWarning, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
-    Waveform,
+    AudioPreview, JobEvent, JobWarning, OffsetEstimate, ToolsEvent, ToolsReport, VideoPreview,
+    VideoSummary, Waveform,
 };
 
 /// 処理の進行状況を変換する。`normalize` は浮動小数点 PCM の警告の文面を決めるのに使う
@@ -113,6 +113,14 @@ pub fn audio_preview(
             .map(|w| job_warning(Warning::Audio(w), true))
             .collect(),
         waveform: waveform(peaks),
+    }
+}
+
+/// 推定した、音源をずらす量を変換する。
+pub fn offset_estimate(estimate: audio_swapper_core::pipeline::OffsetEstimate) -> OffsetEstimate {
+    OffsetEstimate {
+        samples: estimate.samples,
+        confident: estimate.confident,
     }
 }
 
@@ -335,6 +343,22 @@ mod tests {
                 JobWarning::SampleRate { actual: 44100 },
                 JobWarning::BitDepth { actual: 16 },
             ]
+        );
+    }
+
+    #[test]
+    fn 推定したずらす量と自信の有無をそのまま渡す() {
+        let estimate = audio_swapper_core::pipeline::OffsetEstimate {
+            samples: -87_004,
+            confident: false,
+        };
+
+        assert_eq!(
+            offset_estimate(estimate),
+            OffsetEstimate {
+                samples: -87_004,
+                confident: false,
+            }
         );
     }
 }
