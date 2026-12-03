@@ -18,7 +18,10 @@ use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
 use crate::thumbnail::thumbnail_args;
-use crate::waveform::{decode_args, decode_head_args, decode_range_args, samples_from_f32le};
+use crate::waveform::{
+    decode_args, decode_head_args, decode_range_args, decode_stereo_args, samples_from_f32le,
+    samples_from_s16le,
+};
 use crate::ytdlp::{
     DownloadProgress, DownloadSource, VideoInfo, download_args, find_downloaded_file, info_args,
     parse_download_progress, parse_video_info,
@@ -103,6 +106,14 @@ impl Runner {
             .run_raw(Tool::Ffmpeg, decode_args(audio, sample_rate))
             .await?;
         Ok(samples_from_f32le(&output.stdout))
+    }
+
+    /// 試聴用に、音声をステレオ・`sample_rate` の 16bit 標本の列（左右交互）に復号する。
+    pub async fn decode_stereo(&self, audio: &Path, sample_rate: u32) -> Result<Vec<i16>, Error> {
+        let output = self
+            .run_raw(Tool::Ffmpeg, decode_stereo_args(audio, sample_rate))
+            .await?;
+        Ok(samples_from_s16le(&output.stdout))
     }
 
     /// [`Self::decode_mono`] と同じく復号するが、先頭から `secs` 秒だけを読む。

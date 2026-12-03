@@ -53,6 +53,26 @@ pub fn decode_range_args(audio: &Path, sample_rate: u32, range: Range<i64>) -> V
     args
 }
 
+/// 試聴用に、音声をステレオ・`sample_rate` の 16bit で標準出力へ復号する ffmpeg の引数。
+/// 出力装置のサンプルレートで復号し、再生時の変換を省く
+pub fn decode_stereo_args(audio: &Path, sample_rate: u32) -> Vec<OsString> {
+    let mut args: Vec<OsString> = vec!["-v".into(), "error".into(), "-i".into(), audio.into()];
+    args.extend(
+        ["-map", "0:a:0", "-ac", "2", "-ar"]
+            .into_iter()
+            .map(OsString::from),
+    );
+    args.push(sample_rate.to_string().into());
+    args.extend(["-f", "s16le", "-"].into_iter().map(OsString::from));
+    args
+}
+
+/// [`decode_stereo_args`] で復号した出力（16bit・リトルエンディアン）を標本の列として読む
+pub fn samples_from_s16le(bytes: &[u8]) -> Vec<i16> {
+    let (frames, _) = bytes.as_chunks::<2>();
+    frames.iter().map(|&b| i16::from_le_bytes(b)).collect()
+}
+
 /// [`decode_args`] で復号した出力（32bit 浮動小数点・リトルエンディアン）を標本の列として読む
 pub fn samples_from_f32le(bytes: &[u8]) -> Vec<f32> {
     let (frames, _) = bytes.as_chunks::<4>();
@@ -155,5 +175,34 @@ mod tests {
             "-f", "f32le", "-",
         ];
         assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 試聴用に音声をステレオ_指定のサンプルレートの16bitで復号する() {
+        // 出力装置のサンプルレートで復号し、再生時の変換を省く。試聴用なので 16bit で足り、
+        // 長い音声でもメモリを抑えられる
+        let args: Vec<String> = decode_stereo_args(Path::new("a.wav"), 44_100)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+
+        #[rustfmt::skip]
+        let expected = [
+            "-v", "error",
+            "-i", "a.wav",
+            "-map", "0:a:0", "-ac", "2", "-ar", "44100",
+            "-f", "s16le", "-",
+        ];
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 復号した16bitの出力を標本の列として読む() {
+        let bytes: Vec<u8> = [1000_i16, -2]
+            .iter()
+            .flat_map(|v| v.to_le_bytes())
+            .collect();
+
+        assert_eq!(samples_from_s16le(&bytes), vec![1000, -2]);
     }
 }
