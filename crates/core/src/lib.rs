@@ -14,4 +14,5 @@ pub mod pipeline;
 pub mod probe;
 pub mod progress;
 pub mod runner;
+pub mod thumbnail;
 pub mod ytdlp;
