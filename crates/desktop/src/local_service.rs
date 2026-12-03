@@ -3,6 +3,7 @@
 //! YouTube / GitHub へのアクセスを伴うためテストは置かず、構成部品（変換・背景実行・
 //! 出力先）をそれぞれテストしたうえで、画面からの手動確認とする。
 
+use std::cell::RefCell;
 use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
@@ -20,7 +21,7 @@ use audio_swapper_core::runner::Runner;
 use audio_swapper_core::ytdlp::{VideoInfo, select_thumbnail};
 use audio_swapper_service::{
     AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, OffsetEstimate,
-    ServiceError, ToolsEvent, ToolsReport, VideoPreview, Waveform,
+    PreviewMix, ServiceError, ToolsEvent, ToolsReport, VideoPreview, Waveform,
 };
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
@@ -28,9 +29,11 @@ use tokio::task::JoinError;
 
 use crate::background::{Notifier, run_in_background};
 use crate::convert::{
-    audio_preview, job_event, offset_estimate, tools_event, tools_report, video_preview, waveform,
+    audio_preview, job_event, offset_estimate, preview_mix, tools_event, tools_report,
+    video_preview, waveform,
 };
 use crate::output::{output_dir, thumbnail_dir, timestamped_output};
+use crate::player::{PREVIEW_RATE, Player, Tracks};
 
 /// core を同一プロセスで呼び出すデスクトップ版の実装。
 pub struct LocalService {
@@ -41,6 +44,16 @@ pub struct LocalService {
     last_info: Arc<Mutex<Option<(String, VideoInfo)>>>,
     /// 位置合わせ画面で取得した元動画の音声。自動の位置合わせで使い回す
     reference: Arc<Mutex<Option<Reference>>>,
+    /// 試聴。再生の部品（rodio の出力）は画面の処理と同じスレッドで持つ
+    preview: RefCell<PreviewState>,
+}
+
+/// 試聴の状態。
+#[derive(Default)]
+struct PreviewState {
+    /// 読み込んだ音（動画の URL・音源と組）。同じ組なら読み込み直さない
+    tracks: Option<(String, PathBuf, Arc<Tracks>)>,
+    player: Option<Player>,
 }
 
 /// 取得済みの元動画の音声。
@@ -62,6 +75,7 @@ impl LocalService {
             tools: Toolset::new(bin_dir),
             last_info: Arc::default(),
             reference: Arc::default(),
+            preview: RefCell::default(),
         })
     }
 }
@@ -238,6 +252,91 @@ impl MuxerService for LocalService {
             |_| {},
         );
         async move { flatten(result.await) }
+    }
+
+    fn prepare_preview(
+        &self,
+        url: String,
+        audio: PathBuf,
+    ) -> impl Future<Output = Result<(), ServiceError>> {
+        let prepared = self
+            .preview
+            .borrow()
+            .tracks
+            .as_ref()
+            .is_some_and(|(u, a, _)| *u == url && *a == audio);
+        let runner = Runner::new(self.tools.clone());
+        // 元動画に音声が無い（または取得できていない）場合は、音源だけを鳴らす
+        let reference = lock(&self.reference)
+            .as_ref()
+            .filter(|r| r.url == url)
+            .map(|r| r.path.clone());
+        let source = audio.clone();
+        let result = (!prepared).then(|| {
+            run_in_background(
+                self.runtime.handle(),
+                move |_: Notifier<()>| async move {
+                    let failed =
+                        |e: &dyn std::fmt::Display| ServiceError::new(ErrorKind::Preview, e);
+                    let reference = match reference {
+                        Some(path) => runner
+                            .decode_stereo(&path, PREVIEW_RATE)
+                            .await
+                            .map_err(|e| failed(&e))?,
+                        None => Vec::new(),
+                    };
+                    let audio = runner
+                        .decode_stereo(&source, PREVIEW_RATE)
+                        .await
+                        .map_err(|e| failed(&e))?;
+                    Ok(Tracks { reference, audio })
+                },
+                |_| {},
+            )
+        });
+        async move {
+            let Some(result) = result else {
+                return Ok(());
+            };
+            let tracks = flatten(result.await)?;
+            self.preview.borrow_mut().tracks = Some((url, audio, Arc::new(tracks)));
+            Ok(())
+        }
+    }
+
+    fn play_preview(&self, from_secs: f64, mix: PreviewMix) -> Result<(), ServiceError> {
+        let mut preview = self.preview.borrow_mut();
+        // 前の再生を止めてから始める
+        preview.player = None;
+        let (_, _, tracks) = preview
+            .tracks
+            .as_ref()
+            .ok_or_else(|| ServiceError::new(ErrorKind::Preview, "preview is not prepared"))?;
+        let from_frame = (from_secs.max(0.0) * f64::from(PREVIEW_RATE)).round() as i64;
+        let player = Player::start(Arc::clone(tracks), from_frame, &preview_mix(mix))
+            .map_err(|e| ServiceError::new(ErrorKind::Preview, e))?;
+        preview.player = Some(player);
+        Ok(())
+    }
+
+    fn set_preview_mix(&self, mix: PreviewMix) {
+        if let Some(player) = &self.preview.borrow().player {
+            player.set_mix(&preview_mix(mix));
+        }
+    }
+
+    fn stop_preview(&self) {
+        self.preview.borrow_mut().player = None;
+    }
+
+    fn preview_position(&self) -> Option<f64> {
+        let mut preview = self.preview.borrow_mut();
+        let position = preview.player.as_ref()?.position();
+        if position.is_none() {
+            // 最後まで再生したら、出力装置を手放す
+            preview.player = None;
+        }
+        position.map(|frame| frame as f64 / f64::from(PREVIEW_RATE))
     }
 
     fn run(

@@ -153,6 +153,54 @@ impl Source for PreviewSource {
     }
 }
 
+/// 再生中の試聴。破棄すると止まる。
+pub struct Player {
+    _sink: rodio::MixerDeviceSink,
+    controls: Arc<Controls>,
+    start: i64,
+    /// 出力の手前の待ち行列の長さ（48kHz のフレーム）
+    lead: i64,
+}
+
+impl Player {
+    /// 既定の出力装置で、`from_frame`（動画の時間・48kHz）から再生を始める
+    pub fn start(tracks: Arc<Tracks>, from_frame: i64, mix: &Mix) -> Result<Self, String> {
+        let mut sink = rodio::DeviceSinkBuilder::open_default_sink().map_err(|e| e.to_string())?;
+        // 止めるたびに標準エラー出力へ知らせを書かないようにする
+        sink.log_on_drop(false);
+        let config = sink.config();
+        let lead = match config.buffer_size() {
+            rodio::cpal::BufferSize::Fixed(frames) => {
+                i64::from(*frames) * i64::from(PREVIEW_RATE) / i64::from(config.sample_rate().get())
+            }
+            rodio::cpal::BufferSize::Default => 0,
+        };
+        let controls = Arc::new(Controls::new(mix));
+        sink.mixer().add(PreviewSource::new(
+            tracks,
+            Arc::clone(&controls),
+            from_frame,
+        ));
+        Ok(Self {
+            _sink: sink,
+            controls,
+            start: from_frame,
+            lead,
+        })
+    }
+
+    /// 重ね方を変える（次に出すフレームから反映する）
+    pub fn set_mix(&self, mix: &Mix) {
+        self.controls.set(mix);
+    }
+
+    /// 聞こえている位置（48kHz のフレーム）。最後まで再生したら `None`
+    pub fn position(&self) -> Option<i64> {
+        (!self.controls.is_finished())
+            .then(|| heard_position(self.controls.pulled_frames(), self.lead, self.start))
+    }
+}
+
 /// 聞こえている位置（48kHz のフレーム）。rodio は出力の手前の待ち行列の分だけ実際の音より
 /// 先に取り出すため、その分を引く。再生を始めた位置より前には戻さない
 pub fn heard_position(pulled: i64, lead: i64, start: i64) -> i64 {

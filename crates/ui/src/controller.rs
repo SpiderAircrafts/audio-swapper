@@ -632,6 +632,7 @@ fn error_text(app: &AppWindow, error: &ServiceError) -> SharedString {
         ErrorKind::OutputDir => m.invoke_error_output_dir(detail),
         ErrorKind::ReferenceAudio => m.invoke_error_reference_audio(detail),
         ErrorKind::Alignment => m.invoke_error_alignment(detail),
+        ErrorKind::Preview => m.invoke_error_preview(detail),
         ErrorKind::Job => m.invoke_error_job(detail),
         ErrorKind::Crashed => m.invoke_error_crashed(detail),
     }

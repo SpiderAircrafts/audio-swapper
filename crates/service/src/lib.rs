@@ -53,6 +53,26 @@ pub trait MuxerService {
         audio: PathBuf,
     ) -> impl Future<Output = Result<Option<OffsetEstimate>, ServiceError>>;
 
+    /// 試聴の準備。元動画の音声と音源を、出力装置で鳴らせる形で手元に読み込む。
+    /// [`Self::load_reference`] の後に呼ぶ（元動画に音声が無ければ音源だけを鳴らす）
+    fn prepare_preview(
+        &self,
+        url: String,
+        audio: PathBuf,
+    ) -> impl Future<Output = Result<(), ServiceError>>;
+
+    /// 試聴を `from_secs`（動画の時間）から再生する。準備していなければ失敗する
+    fn play_preview(&self, from_secs: f64, mix: PreviewMix) -> Result<(), ServiceError>;
+
+    /// 再生中の重ね方を変える（すぐに反映する）
+    fn set_preview_mix(&self, mix: PreviewMix);
+
+    /// 試聴を止める
+    fn stop_preview(&self);
+
+    /// 再生している位置（動画の時間・秒）。止まっている・最後まで再生したら `None`
+    fn preview_position(&self) -> Option<f64>;
+
     /// 音源を差し替えた動画を作る。
     ///
     /// 返された Future を破棄すると処理を中断する（キャンセル）。実行中の外部ツールも停止する
@@ -103,6 +123,19 @@ pub struct AudioPreview {
     /// 推奨形式（48kHz / 24bit リニア PCM）との差異。処理を始める前に知らせるため解析時に求める
     pub warnings: Vec<JobWarning>,
     pub waveform: Waveform,
+}
+
+/// 試聴（位置合わせ画面）の重ね方。再生中にも変えられる。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct PreviewMix {
+    /// 音源をずらす量（出力の 48kHz での標本数）。正で音源を遅らせる
+    pub offset_samples: i64,
+    /// 混ぜ具合。0.0=元動画の音声だけ / 0.5=両方 / 1.0=音源だけ
+    pub balance: f32,
+    /// 元動画の音声を左へ、音源を右へ寄せるか
+    pub split: bool,
+    /// 音源に掛ける音量（ノーマライズの下げ幅。しないなら 1.0）
+    pub audio_gain: f32,
 }
 
 /// 推定した、音源をずらす量。
@@ -230,6 +263,8 @@ pub enum ErrorKind {
     ReferenceAudio,
     /// 自動の位置合わせに失敗した（一致する位置を決めきれない場合は失敗ではない）
     Alignment,
+    /// 試聴の音声を用意・再生できない
+    Preview,
     /// 作成に失敗した
     Job,
     /// 処理が異常終了した

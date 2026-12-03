@@ -194,6 +194,9 @@ msgstr "元動画の音声を取得できません: {0}"
 msgid "error.alignment {0}"
 msgstr "自動の位置合わせに失敗しました: {0}"
 
+msgid "error.preview {0}"
+msgstr "試聴できません: {0}"
+
 msgid "error.job {0}"
 msgstr "作成に失敗しました: {0}"
 

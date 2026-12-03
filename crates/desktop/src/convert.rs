@@ -8,8 +8,8 @@ use audio_swapper_core::probe::{AudioWarning, SourceAudio, audio_warnings};
 use audio_swapper_core::waveform::PEAKS_PER_SEC;
 use audio_swapper_core::ytdlp::{VideoInfo, select_best_video};
 use audio_swapper_service::{
-    AudioPreview, JobEvent, JobWarning, OffsetEstimate, ToolsEvent, ToolsReport, VideoPreview,
-    VideoSummary, Waveform,
+    AudioPreview, JobEvent, JobWarning, OffsetEstimate, PreviewMix, ToolsEvent, ToolsReport,
+    VideoPreview, VideoSummary, Waveform,
 };
 
 /// 処理の進行状況を変換する。`normalize` は浮動小数点 PCM の警告の文面を決めるのに使う
@@ -122,6 +122,16 @@ pub fn offset_estimate(estimate: audio_swapper_core::pipeline::OffsetEstimate) -
     OffsetEstimate {
         samples: estimate.samples,
         confident: estimate.confident,
+    }
+}
+
+/// 試聴の重ね方を変換する。試聴の音は出力と同じ 48kHz で持つため、ずらす量はそのまま使う
+pub fn preview_mix(mix: PreviewMix) -> crate::preview::Mix {
+    crate::preview::Mix {
+        offset_frames: mix.offset_samples,
+        balance: mix.balance,
+        split: mix.split,
+        audio_gain: mix.audio_gain,
     }
 }
 

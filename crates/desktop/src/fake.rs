@@ -1,14 +1,16 @@
 //! 画面の確認用の偽の処理。YouTube へのアクセスや外部ツールの取得をせず、
 //! 進行状況だけを時間をかけて通知する（プレビュー用の実行ファイルで使う）。
 
+use std::cell::RefCell;
 use std::future::Future;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU8, Ordering};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use audio_swapper_service::{
     AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, JobWarning, MuxerService,
-    OffsetEstimate, ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary, Waveform,
+    OffsetEstimate, PreviewMix, ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
+    Waveform,
 };
 use tokio::runtime::Runtime;
 use tokio::time::sleep;
@@ -20,7 +22,12 @@ pub struct FakeService {
     runtime: Runtime,
     /// 自動の位置合わせの結果を、自信あり → 自信が低い → 手がかりなし の順に返すための回数
     alignment_calls: AtomicU8,
+    /// 試聴（音は出さない）。再生を始めた時刻と、動画の時間での開始位置
+    preview_started: RefCell<Option<(Instant, f64)>>,
 }
+
+/// 偽の元動画の長さ（秒）。試聴はここで終わる
+const FAKE_VIDEO_SECS: f64 = 38.0;
 
 /// 偽のサムネイル（夜の街を思わせるグラデーションの 16:9 画像）。書き出せなければ `None`
 fn fake_thumbnail() -> Option<PathBuf> {
@@ -69,6 +76,7 @@ impl FakeService {
                 .build()
                 .expect("ランタイムを起動できる"),
             alignment_calls: AtomicU8::new(0),
+            preview_started: RefCell::new(None),
         }
     }
 }
@@ -248,6 +256,41 @@ impl MuxerService for FakeService {
             task.await
                 .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
         }
+    }
+
+    fn prepare_preview(
+        &self,
+        _url: String,
+        _audio: PathBuf,
+    ) -> impl Future<Output = Result<(), ServiceError>> {
+        let task = run_in_background(
+            self.runtime.handle(),
+            |_: Notifier<()>| async move {
+                sleep(Duration::from_millis(300)).await;
+            },
+            |_| {},
+        );
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
+        }
+    }
+
+    fn play_preview(&self, from_secs: f64, _mix: PreviewMix) -> Result<(), ServiceError> {
+        *self.preview_started.borrow_mut() = Some((Instant::now(), from_secs));
+        Ok(())
+    }
+
+    fn set_preview_mix(&self, _mix: PreviewMix) {}
+
+    fn stop_preview(&self) {
+        *self.preview_started.borrow_mut() = None;
+    }
+
+    fn preview_position(&self) -> Option<f64> {
+        let (started, from) = (*self.preview_started.borrow())?;
+        let position = from + started.elapsed().as_secs_f64();
+        (position < FAKE_VIDEO_SECS).then_some(position)
     }
 
     fn run(
