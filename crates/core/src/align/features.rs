@@ -5,9 +5,10 @@
 //! 10ms ごとの特徴で比べるため、精度は 1〜2ms 程度で標本単位にはならない。
 
 use std::f32::consts::PI;
+use std::sync::Arc;
 
-use rustfft::FftPlanner;
 use rustfft::num_complex::Complex32;
+use rustfft::{Fft, FftPlanner};
 
 /// 特徴を求めるために復号するサンプルレート
 pub const FEATURE_SAMPLE_RATE: u32 = 12_000;
@@ -51,25 +52,35 @@ pub fn estimate(reference: &Features, target: &Features) -> Option<FeatureAlignm
     if reference.onset.is_empty() || target.onset.is_empty() {
         return None;
     }
-    let onset = clue(&cross_correlation(&[(&reference.onset, &target.onset)]))?;
+    let correlator = Correlator::new(reference.onset.len(), target.onset.len());
+    let onset = clue(&correlator.correlate(&[(
+        &correlator.spectrum(&reference.onset),
+        &correlator.spectrum(&target.onset),
+    )]))?;
 
-    let column = |chroma: &[[f32; 12]], class: usize| -> Vec<f32> {
-        chroma.iter().map(|c| c[class]).collect()
+    // 和音の流れは音名ごとの列にして周波数変換しておき、移調 12 通りで組み合わせを変える
+    let spectra = |chroma: &[[f32; 12]]| -> Vec<Vec<Complex32>> {
+        (0..12)
+            .map(|class| {
+                let column: Vec<f32> = chroma.iter().map(|c| c[class]).collect();
+                correlator.spectrum(&column)
+            })
+            .collect()
     };
-    let reference_columns: Vec<Vec<f32>> = (0..12).map(|p| column(&reference.chroma, p)).collect();
-    let target_columns: Vec<Vec<f32>> = (0..12).map(|p| column(&target.chroma, p)).collect();
+    let reference_spectra = spectra(&reference.chroma);
+    let target_spectra = spectra(&target.chroma);
     // 音源が k 半音高ければ、元動画の音名 p と音源の音名 p + k が対応する
     let (transpose, chroma) = (0..12)
         .map(|k| {
-            let pairs: Vec<(&[f32], &[f32])> = (0..12)
+            let pairs: Vec<(&[Complex32], &[Complex32])> = (0..12)
                 .map(|p| {
                     (
-                        reference_columns[p].as_slice(),
-                        target_columns[(p + k) % 12].as_slice(),
+                        reference_spectra[p].as_slice(),
+                        target_spectra[(p + k) % 12].as_slice(),
                     )
                 })
                 .collect();
-            (k, cross_correlation(&pairs))
+            (k, correlator.correlate(&pairs))
         })
         .max_by(|a, b| max_of(&a.1).total_cmp(&max_of(&b.1)))?;
     let chroma = clue(&chroma)?;
@@ -90,31 +101,52 @@ pub fn estimate(reference: &Features, target: &Features) -> Option<FeatureAlignm
     })
 }
 
-/// 相互相関。添字 `L + b の長さ - 1` に `Σ a[t] b[t - L]` を、組ごとに足し合わせて返す
-fn cross_correlation(pairs: &[(&[f32], &[f32])]) -> Vec<f32> {
-    let (a_len, b_len) = (pairs[0].0.len(), pairs[0].1.len());
-    let n = (a_len + b_len).next_power_of_two();
-    let mut planner = FftPlanner::<f32>::new();
-    let forward = planner.plan_fft_forward(n);
-    let spectrum = |signal: &[f32]| {
-        let mut buffer = vec![Complex32::default(); n];
+/// FFT による相互相関。同じ列の周波数変換を何度も計算しないよう、変換と掛け合わせを分ける
+struct Correlator {
+    len: usize,
+    reference_len: usize,
+    target_len: usize,
+    forward: Arc<dyn Fft<f32>>,
+    inverse: Arc<dyn Fft<f32>>,
+}
+
+impl Correlator {
+    fn new(reference_len: usize, target_len: usize) -> Self {
+        // 循環しないよう、両方の長さの和以上に0を詰める
+        let len = (reference_len + target_len).next_power_of_two();
+        let mut planner = FftPlanner::<f32>::new();
+        Self {
+            len,
+            reference_len,
+            target_len,
+            forward: planner.plan_fft_forward(len),
+            inverse: planner.plan_fft_inverse(len),
+        }
+    }
+
+    fn spectrum(&self, signal: &[f32]) -> Vec<Complex32> {
+        let mut buffer = vec![Complex32::default(); self.len];
         for (b, &s) in buffer.iter_mut().zip(signal) {
             b.re = s;
         }
-        forward.process(&mut buffer);
+        self.forward.process(&mut buffer);
         buffer
-    };
-    let mut sum = vec![Complex32::default(); n];
-    for (a, b) in pairs {
-        let (sa, sb) = (spectrum(a), spectrum(b));
-        for ((s, x), y) in sum.iter_mut().zip(&sa).zip(&sb) {
-            *s += x * y.conj();
-        }
     }
-    planner.plan_fft_inverse(n).process(&mut sum);
-    (-(b_len as i64 - 1)..=(a_len as i64 - 1))
-        .map(|lag| sum[lag.rem_euclid(n as i64) as usize].re)
-        .collect()
+
+    /// (元動画, 音源) の周波数変換の組ごとの相互相関を足し合わせる。
+    /// 添字 `L + 音源の長さ - 1` が、音源を L 区間遅らせたときの `Σ 元動画[t] 音源[t - L]`
+    fn correlate(&self, pairs: &[(&[Complex32], &[Complex32])]) -> Vec<f32> {
+        let mut sum = vec![Complex32::default(); self.len];
+        for (reference, target) in pairs {
+            for ((s, r), t) in sum.iter_mut().zip(*reference).zip(*target) {
+                *s += r * t.conj();
+            }
+        }
+        self.inverse.process(&mut sum);
+        (-(self.target_len as i64 - 1)..=(self.reference_len as i64 - 1))
+            .map(|lag| sum[lag.rem_euclid(self.len as i64) as usize].re)
+            .collect()
+    }
 }
 
 fn max_of(values: &[f32]) -> f32 {

@@ -83,3 +83,11 @@ version = "0.18"
 
 [workspace.dependencies.rustfft]
 version = "6"
+
+# 位置合わせの音声解析（FFT と、その前後の数値計算）は最適化しないと桁違いに遅く、
+# 開発ビルドでは待てない時間になる（4 分の曲どうしで約 13 秒）。開発ビルドでも最適化する
+[profile.dev.package.rustfft]
+opt-level = 3
+
+[profile.dev.package.audio-swapper-core]
+opt-level = 2
