@@ -117,6 +117,22 @@ impl Runner {
         .collect();
         args.extend(build_ffmpeg_args(paths, plan));
 
+        let mut parser = ProgressParser::default();
+        self.run_streaming(tool, args, |line| {
+            if let Some(progress) = parser.feed(line) {
+                on_progress(progress);
+            }
+        })
+        .await
+    }
+
+    /// 標準出力を1行ずつ `on_line` へ渡しながら実行する（進捗の読み取り用）。
+    async fn run_streaming(
+        &self,
+        tool: Tool,
+        args: Vec<OsString>,
+        mut on_line: impl FnMut(&str),
+    ) -> Result<(), Error> {
         let mut child = self
             .command(tool)
             .args(args)
@@ -128,14 +144,11 @@ impl Runner {
         let stdout = child.stdout.take().expect("stdout は piped で起動している");
         let mut stderr = child.stderr.take().expect("stderr は piped で起動している");
 
-        // 片方のパイプだけを読むと、もう片方のバッファが溢れて ffmpeg が停止し得るため並行して読む
-        let read_progress = async {
+        // 片方のパイプだけを読むと、もう片方のバッファが溢れて子プロセスが停止し得るため並行して読む
+        let read_stdout = async {
             let mut lines = BufReader::new(stdout).lines();
-            let mut parser = ProgressParser::default();
             while let Ok(Some(line)) = lines.next_line().await {
-                if let Some(progress) = parser.feed(&line) {
-                    on_progress(progress);
-                }
+                on_line(&line);
             }
         };
         let read_stderr = async {
@@ -143,7 +156,7 @@ impl Runner {
             let _ = stderr.read_to_end(&mut buf).await;
             String::from_utf8_lossy(&buf).into_owned()
         };
-        let ((), stderr_text) = tokio::join!(read_progress, read_stderr);
+        let ((), stderr_text) = tokio::join!(read_stdout, read_stderr);
 
         let status = child
             .wait()
