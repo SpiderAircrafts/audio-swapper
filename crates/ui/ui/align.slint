@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, LabeledToggle, Wave, MixSlider } from "widgets.slint";
+import { PillButton, LabeledToggle, Wave, MixGauge } from "widgets.slint";
 import { ScreenCard } from "screens.slint";
 import { Format } from "format.slint";
 
@@ -188,7 +188,7 @@ export component AlignScreen inherits ScreenCard {
                     font-size: Theme.small-size;
                     vertical-alignment: center;
                 }
-                MixSlider { value <=> root.preview-balance; }
+                MixGauge { value <=> root.preview-balance; }
                 Text {
                     text: @tr("align.audio.label");
                     color: Theme.text-dim;

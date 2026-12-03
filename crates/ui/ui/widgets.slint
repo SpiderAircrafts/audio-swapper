@@ -160,44 +160,71 @@ export component Wave inherits Path {
     fit: fill;
 }
 
-// 混ぜ具合などを選ぶ横長のスライダー（0.0〜1.0）。中央に目印を付け、ダブルクリックで中央へ戻す
-export component MixSlider inherits Rectangle {
+// 元動画の音声と音源の混ぜ具合を選ぶゲージ（0.0=元動画だけ … 1.0=音源だけ）。
+// 左ほど大きい直角三角形（元動画）と右ほど大きい直角三角形（音源）を重ねたクロスフェードの形で、
+// 左右に動かすと音量が変わることを示す。半透明で重ねると下の部品と混ざって分かりにくいため、
+// 光の三原色の図のように、片方だけの部分と重なる部分（白）を別の色で塗り分ける。
+// ダブルクリックで中央へ戻す
+export component MixGauge inherits Rectangle {
     in-out property <float> value: 0.5;
-    property <length> knob: 14px;
+    property <length> gauge-height: 18px;
 
-    width: 110px;
-    height: 34px;
+    width: 120px;
+    height: root.gauge-height + 8px;
     Rectangle {
-        y: (root.height - self.height) / 2;
-        height: 4px;
-        border-radius: 2px;
-        background: Theme.toggle-off;
+        y: (root.height - root.gauge-height) / 2;
+        height: root.gauge-height;
+        border-radius: 3px;
+        clip: true;
+        // 表示域 100 x 20 を、ゲージの大きさへ伸縮させる
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 20;
+            fit: fill;
+            fill: Theme.mix-reference;
+            commands: "M 0 0 L 50 10 L 0 20 Z";
+        }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 20;
+            fit: fill;
+            fill: Theme.mix-audio;
+            commands: "M 100 0 L 100 20 L 50 10 Z";
+        }
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 100;
+            viewbox-height: 20;
+            fit: fill;
+            fill: Theme.mix-both;
+            commands: "M 0 20 L 50 10 L 100 20 Z";
+        }
     }
-    // 中央の目印
+    // つまみ。どの色の上でも見えるよう、暗い地に明るい縁取りにする
     Rectangle {
-        x: (root.width - self.width) / 2;
-        y: (root.height - self.height) / 2;
-        width: 2px;
-        height: 10px;
-        background: Theme.text-faint;
-    }
-    Rectangle {
-        x: (root.width - root.knob) * clamp(root.value, 0, 1);
-        y: (root.height - self.height) / 2;
-        width: root.knob;
-        height: root.knob;
-        border-radius: root.knob / 2;
-        background: touch.pressed || touch.has-hover ? Theme.text : Theme.toggle-knob;
+        x: (root.width - self.width) * clamp(root.value, 0, 1);
+        y: 0;
+        width: 6px;
+        height: root.height;
+        border-radius: 3px;
+        background: Theme.mix-knob;
+        border-width: 1.5px;
+        border-color: touch.pressed || touch.has-hover ? Theme.text : Theme.text-dim;
     }
     touch := TouchArea {
         mouse-cursor: pointer;
         pointer-event(event) => {
             if (event.kind == PointerEventKind.down) {
-                root.value = clamp((self.mouse-x - root.knob / 2) / (root.width - root.knob), 0, 1);
+                root.value = clamp(self.mouse-x / root.width, 0, 1);
             }
         }
         moved => {
-            root.value = clamp((self.mouse-x - root.knob / 2) / (root.width - root.knob), 0, 1);
+            root.value = clamp(self.mouse-x / root.width, 0, 1);
         }
         double-clicked => { root.value = 0.5; }
     }
