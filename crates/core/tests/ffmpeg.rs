@@ -258,3 +258,102 @@ async fn 実際のffmpegで動画のサムネイル画像を書き出せる() {
         .unwrap();
     assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "640");
 }
+
+/// `at_sample` 標本目にだけ音（クリック）がある、2秒・モノラルの音声
+fn click_audio(tools: &Toolset, dir: &Path, rate: u32, at_sample: u32) -> PathBuf {
+    let source = format!("aevalsrc=exprs='if(eq(n,{at_sample}),0.9,0)':s={rate}:d=2");
+    generate(
+        tools,
+        &dir.join(format!("click_{rate}.wav")),
+        &["-f", "lavfi", "-i", &source, "-c:a", "pcm_s24le"],
+    )
+}
+
+/// 出力の音声を復号した標本（モノラル）
+fn decode_samples(tools: &Toolset, file: &Path) -> Vec<i32> {
+    let output = Command::new(tools.path(Tool::Ffmpeg))
+        .args(["-v", "error", "-i"])
+        .arg(file)
+        .args(["-map", "0:a:0", "-f", "s32le", "-c:a", "pcm_s32le", "-"])
+        .output()
+        .unwrap();
+    let (frames, _) = output.stdout.as_chunks::<4>();
+    frames.iter().map(|&b| i32::from_le_bytes(b)).collect()
+}
+
+/// 振幅が最大の標本の位置（クリックの位置）
+fn click_position(samples: &[i32]) -> usize {
+    samples
+        .iter()
+        .enumerate()
+        .max_by_key(|&(_, v)| v.unsigned_abs())
+        .unwrap()
+        .0
+}
+
+/// 音源を `offset` 標本ずらして結合した出力を作る
+async fn mux_with_offset(runner: &Runner, video: &Path, audio: &Path, offset: i64) -> PathBuf {
+    let source = runner.probe_video(video).await.unwrap();
+    let options = MuxOptions {
+        audio_offset_samples: offset,
+        ..Default::default()
+    };
+    let plan = plan_output(&source, &options);
+    let dir = audio.parent().unwrap();
+    let paths = MuxPaths {
+        video: video.to_path_buf(),
+        audio: audio.to_path_buf(),
+        output: dir.join(format!("shift_{offset}.{}", plan.extension())),
+    };
+    runner.mux(&paths, &plan, |_| {}).await.unwrap();
+    paths.output
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで音源を1標本単位で遅らせたり早めたりできる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    // 1秒の位置（24000標本目）にだけクリックがある 48kHz の音源
+    let audio = click_audio(&tools, dir.path(), 48_000, 24_000);
+    let runner = Runner::new(tools.clone());
+
+    for (offset, expected) in [
+        (0, 24_000),
+        (1, 24_001),
+        (10, 24_010),
+        (-1, 23_999),
+        (-10, 23_990),
+    ] {
+        let output = mux_with_offset(&runner, &video, &audio, offset).await;
+        let samples = decode_samples(&tools, &output);
+
+        assert_eq!(click_position(&samples), expected, "ずらす量 {offset}");
+        // ずらしても、音声は映像の長さちょうど（2秒 = 96000標本）のまま。
+        // パケットの時刻から求めると MKV の時刻の丸めで誤差が出るため、復号した標本数で確かめる
+        assert_eq!(samples.len(), 96_000, "ずらす量 {offset}");
+    }
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで48khz以外の音源も出力の1標本単位でずらせる() {
+    // ずらす量は出力（48kHz）の標本数のため、44.1kHz の音源でも 48kHz の1標本ずつずれる
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    let audio = click_audio(&tools, dir.path(), 44_100, 22_050);
+    let runner = Runner::new(tools.clone());
+
+    let position = async |offset| {
+        let output = mux_with_offset(&runner, &video, &audio, offset).await;
+        click_position(&decode_samples(&tools, &output))
+    };
+    let base = position(0).await;
+    let later = position(1).await;
+    let earlier = position(-10).await;
+
+    assert_eq!(later, base + 1);
+    assert_eq!(earlier, base - 10);
+}
