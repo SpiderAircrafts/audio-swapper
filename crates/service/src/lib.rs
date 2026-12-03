@@ -119,6 +119,8 @@ impl Default for JobOptions {
 }
 
 /// 処理は継続するが利用者に知らせるべき事項。
+///
+/// 文面はデスクトップ版の画面の表記（英数字と日本語の間に空白を入れない）に合わせる。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum JobWarning {
     /// 映像のみのストリームが無く、映像・音声一体型（低画質のことが多い）を使った
@@ -145,17 +147,17 @@ impl std::fmt::Display for JobWarning {
             ),
             JobWarning::SampleRate { actual } => write!(
                 f,
-                "音声のサンプルレートが {actual}Hz です。48kHz へ変換します"
+                "音声のサンプルレートが{actual}Hzです。48kHzへ変換します"
             ),
             JobWarning::BitDepth { actual } => write!(
                 f,
-                "音声が {actual}bit です。24bit へ変換しますが、失われた階調は戻りません"
+                "音声が{actual}bitです。24bitへ変換しますが、失われた階調は戻りません"
             ),
             JobWarning::FloatSamples { normalized: true } => f.write_str(
-                "音声が浮動小数点 PCM です。0dBFS を超える部分はノーマライズで音割れを防ぎます",
+                "音声が浮動小数点PCMです。0dBFSを超える部分はノーマライズで音割れを防ぎます",
             ),
             JobWarning::FloatSamples { normalized: false } => f.write_str(
-                "音声が浮動小数点 PCM です。0dBFS を超える部分は 24bit 変換で音割れする恐れがあります",
+                "音声が浮動小数点PCMです。0dBFSを超える部分は24bit変換で音割れする恐れがあります",
             ),
         }
     }
@@ -175,6 +177,7 @@ mod tests {
 
     #[test]
     fn 警告を利用者向けの日本語メッセージにする() {
+        // デスクトップ版の画面の表記に合わせ、英数字と日本語の間に空白を入れない
         assert_eq!(
             JobWarning::MuxedFallback.to_string(),
             "映像のみのストリームが無いため、映像・音声一体型のストリーム（低画質の可能性）を使います"
@@ -188,11 +191,11 @@ mod tests {
         );
         assert_eq!(
             JobWarning::SampleRate { actual: 44100 }.to_string(),
-            "音声のサンプルレートが 44100Hz です。48kHz へ変換します"
+            "音声のサンプルレートが44100Hzです。48kHzへ変換します"
         );
         assert_eq!(
             JobWarning::BitDepth { actual: 16 }.to_string(),
-            "音声が 16bit です。24bit へ変換しますが、失われた階調は戻りません"
+            "音声が16bitです。24bitへ変換しますが、失われた階調は戻りません"
         );
     }
 
@@ -200,11 +203,11 @@ mod tests {
     fn 浮動小数点pcmの警告はノーマライズの有無で音割れへの言及を変える() {
         assert_eq!(
             JobWarning::FloatSamples { normalized: true }.to_string(),
-            "音声が浮動小数点 PCM です。0dBFS を超える部分はノーマライズで音割れを防ぎます"
+            "音声が浮動小数点PCMです。0dBFSを超える部分はノーマライズで音割れを防ぎます"
         );
         assert_eq!(
             JobWarning::FloatSamples { normalized: false }.to_string(),
-            "音声が浮動小数点 PCM です。0dBFS を超える部分は 24bit 変換で音割れする恐れがあります"
+            "音声が浮動小数点PCMです。0dBFSを超える部分は24bit変換で音割れする恐れがあります"
         );
     }
 }
