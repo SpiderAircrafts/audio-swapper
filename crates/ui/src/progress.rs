@@ -11,6 +11,21 @@ pub fn perceived(actual: f64) -> f64 {
     actual.clamp(0.0, 1.0).powf(CURVE_EXPONENT)
 }
 
+/// 表示中の進捗。補正をかけ、後戻りしないようにする
+#[derive(Debug, Default, Clone, Copy)]
+pub struct ProgressDisplay {
+    shown: f64,
+}
+
+impl ProgressDisplay {
+    /// 実際の進捗を受け取り、表示する値（0.0〜1.0）を返す。
+    /// 段階の切り替わり等で実際の値が下がっても、表示は前回の値を下回らない
+    pub fn update(&mut self, actual: f64) -> f64 {
+        self.shown = self.shown.max(perceived(actual));
+        self.shown
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -38,5 +53,16 @@ mod tests {
     fn 範囲外の値は0から1に収める() {
         assert_eq!(perceived(-0.1), 0.0);
         assert_eq!(perceived(1.2), 1.0);
+    }
+
+    #[test]
+    fn 表示は後戻りしない() {
+        let mut display = ProgressDisplay::default();
+
+        let first = display.update(0.6);
+        let second = display.update(0.4);
+
+        assert!(first > 0.0);
+        assert_eq!(second, first);
     }
 }
