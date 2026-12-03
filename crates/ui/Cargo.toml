@@ -1,0 +1,11 @@
+[package]
+name = "audio-swapper-ui"
+description = "audio-swapper の画面（Slint）と表示ロジック"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+audio-swapper-service.workspace = true

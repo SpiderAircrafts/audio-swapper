@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/core", "crates/service", "crates/desktop", "crates/cli"]
+members = ["crates/core", "crates/service", "crates/ui", "crates/desktop", "crates/cli"]
 
 [workspace.package]
 version = "0.1.0"
@@ -61,3 +61,13 @@ path = "crates/service"
 version = "0.4"
 default-features = false
 features = ["clock"]
+
+# デスクトップ版の UI。OS とのドラッグ&ドロップに必要な winit 0.31 対応が未リリースのため、
+# feature/winit-0.31 ブランチのコミットに固定している（正式版が出たら差し替える）
+[workspace.dependencies.slint]
+git = "https://github.com/slint-ui/slint"
+rev = "62219c3bb5cef995791f532d290d4848089e2d6d"
+
+[workspace.dependencies.slint-build]
+git = "https://github.com/slint-ui/slint"
+rev = "62219c3bb5cef995791f532d290d4848089e2d6d"
