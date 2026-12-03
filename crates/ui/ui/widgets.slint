@@ -35,18 +35,19 @@ export component PillButton inherits Rectangle {
     in property <string> text;
     in property <int> icon;
     in property <bool> enabled: true;
-    // 画面の主な操作（自動で合わせる など）。青く塗って目立たせる
-    in property <bool> primary;
+    // 画面の主な操作（自動で合わせる など）は白い枠で囲み、文字を中太にして目立たせる
+    in property <bool> outlined;
+    in property <color> text-color: Theme.text;
     in property <length> font-size: Theme.button-size;
     callback clicked;
 
-    // 主な操作以外は、窓操作ボタンと同様にホバーされるまで枠も背景も出さない
+    // 窓操作ボタンと同様、ホバーされるまで背景を出さない
     height: 34px;
     min-width: row.preferred-width + 32px;
     border-radius: Theme.control-radius;
-    background: root.primary
-        ? (!enabled ? Theme.button-primary : touch.pressed ? Theme.button-primary-pressed : touch.has-hover ? Theme.button-primary-hover : Theme.button-primary)
-        : (!enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent);
+    border-width: root.outlined ? 1px : 0;
+    border-color: Theme.text;
+    background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent;
     animate background { duration: 120ms; }
     opacity: enabled ? 1 : 0.4;
     row := HorizontalLayout {
@@ -69,13 +70,82 @@ export component PillButton inherits Rectangle {
         }
         if root.text != "": Text {
             text: root.text;
-            color: Theme.text;
+            color: root.text-color;
             font-size: root.font-size;
+            font-weight: root.outlined ? 600 : 400;
             vertical-alignment: center;
         }
     }
     touch := TouchArea {
         enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// アイコンを大きく出し、その下に名前を添えるボタン（試聴の再生・停止など）。
+// icon: 5=再生 6=停止
+export component CaptionButton inherits Rectangle {
+    in property <string> text;
+    in property <int> icon;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    min-width: max(column.preferred-width + 20px, 56px);
+    height: column.preferred-height + 8px;
+    border-radius: Theme.control-radius;
+    background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent;
+    animate background { duration: 120ms; }
+    opacity: enabled ? 1 : 0.4;
+    column := VerticalLayout {
+        alignment: center;
+        spacing: 2px;
+        HorizontalLayout {
+            alignment: center;
+            Path {
+                width: 22px;
+                height: 22px;
+                viewbox-width: 16;
+                viewbox-height: 16;
+                fill: Theme.text;
+                commands: root.icon == 6 ? "M 3.5 3.5 L 12.5 3.5 L 12.5 12.5 L 3.5 12.5 Z"
+                    : "M 4 2 L 13.5 8 L 4 14 Z";
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.small-size;
+            horizontal-alignment: center;
+        }
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 丸いボタン（標本単位の微調整など）。数字の幅がそろうよう等幅フォントで書く
+export component RoundButton inherits Rectangle {
+    in property <string> text;
+    callback clicked;
+
+    width: 40px;
+    height: 40px;
+    border-radius: self.width / 2;
+    // 丸いボタンだと分かるよう、細い縁を付ける
+    border-width: 1px;
+    border-color: touch.has-hover ? Theme.text-dim : Theme.text-faint;
+    background: touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent;
+    animate background { duration: 120ms; }
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-family: Theme.mono-font;
+        font-size: Theme.button-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
         clicked => { root.clicked(); }
     }
 }
@@ -173,7 +243,7 @@ export component MixGauge inherits Rectangle {
     in-out property <float> value: 0.5;
     property <length> gauge-height: 18px;
 
-    width: 120px;
+    width: 96px;
     height: root.gauge-height + 8px;
     Rectangle {
         y: (root.height - root.gauge-height) / 2;

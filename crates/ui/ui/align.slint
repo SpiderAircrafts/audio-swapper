@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, LabeledToggle, Wave, MixGauge } from "widgets.slint";
+import { PillButton, CaptionButton, RoundButton, LabeledToggle, Wave, MixGauge } from "widgets.slint";
 import { ScreenCard } from "screens.slint";
 import { Format } from "format.slint";
 
@@ -109,13 +109,19 @@ export component AlignScreen inherits ScreenCard {
     property <length> handle-x: root.track-width * clamp(root.handle-ratio, 0, 1);
 
     // 縦の配置: 操作の行 → 時間の目盛り → 波形2段 → 微調整の行
-    // 上の行（戻る・試聴・ノーマライズ）は、音量ゲージと「左右に分ける」を縦に並べるため高くする
-    property <length> top-row-height: 60px;
-    property <length> row-height: 34px;
-    property <length> ruler-y: Theme.top-area + root.top-row-height + 6px;
+    // 上の行（戻る・ノーマライズ・試聴）は、名前を下に添えた再生ボタンが収まる高さにする
+    property <length> top-row-height: 48px;
+    // 下の行（自動で合わせる・微調整・リセット）は、丸いボタンが収まる高さにする
+    property <length> row-height: 40px;
+    // 試聴の部品（再生・ゲージ・左右に分ける）どうしの間隔
+    property <length> preview-spacing: 16px;
+    // 上の行と時間の目盛り、波形と下の行の間の余白
+    property <length> top-gap: 20px;
+    property <length> bottom-gap: 28px;
+    property <length> ruler-y: Theme.top-area + root.top-row-height + root.top-gap;
     property <length> ruler-height: 20px;
     property <length> bottom-row-y: root.height - Theme.bottom-area - root.row-height - 4px;
-    property <length> lanes-height: root.bottom-row-y - 14px - root.ruler-y - root.ruler-height;
+    property <length> lanes-height: root.bottom-row-y - root.bottom-gap - root.ruler-y - root.ruler-height;
     // 上下の帯の間。目印のハンドルのつまみをここに置く
     property <length> lane-gap: 28px;
     property <length> lane-height: (root.lanes-height - root.lane-gap) / 2;
@@ -146,9 +152,9 @@ export component AlignScreen inherits ScreenCard {
         return floor(secs / 60) + ":" + (mod(secs, 60) < 10 ? "0" : "") + mod(secs, 60);
     }
 
-    // 上の行：入力に戻る（左）、試聴（中央）、ノーマライズ（右）。どれも行の高さの中央にそろえる
+    // 上の行：入力に戻る（左）、ノーマライズ（中央）、試聴（右端）。どれも行の高さの中央にそろえる。
     // レイアウトの外に置く部品は、幅を中身に合わせて決める（決めないと親の幅いっぱいになる）
-    PillButton {
+    back-button := PillButton {
         x: Theme.side-padding;
         y: Theme.top-area + (root.top-row-height - self.height) / 2;
         width: self.min-width;
@@ -157,17 +163,16 @@ export component AlignScreen inherits ScreenCard {
         clicked => { root.back(); }
     }
 
-    // 試聴：再生・停止と、音量ゲージ（上）・左右に分ける（下）の組。幅は中身に合わせて固定する
-    // （固定しないと右端まで伸び、ほかの部品の押せる範囲を覆ってしまう）
-    HorizontalLayout {
-        x: (root.width - self.width) / 2;
+    // 試聴：右から「左右に分ける」「混ぜ具合のゲージ」「再生」の順に、同じ間隔で右端へ寄せる
+    preview-group := HorizontalLayout {
+        x: Theme.side-padding + root.track-width - self.width;
         y: Theme.top-area;
         width: self.preferred-width;
         height: root.top-row-height;
-        spacing: 24px;
+        spacing: root.preview-spacing;
         VerticalLayout {
             alignment: center;
-            PillButton {
+            CaptionButton {
                 icon: root.playing ? 6 : 5;
                 text: root.preview-preparing ? @tr("align.preview.preparing")
                     : root.playing ? @tr("align.preview.stop") : @tr("align.preview.play");
@@ -176,38 +181,40 @@ export component AlignScreen inherits ScreenCard {
                 clicked => { root.toggle-play(); }
             }
         }
+        HorizontalLayout {
+            alignment: center;
+            spacing: 6px;
+            Text {
+                text: @tr("align.reference.label");
+                color: Theme.text-dim;
+                font-size: Theme.small-size;
+                vertical-alignment: center;
+            }
+            VerticalLayout {
+                alignment: center;
+                MixGauge { value <=> root.preview-balance; }
+            }
+            Text {
+                text: @tr("align.audio.label");
+                color: Theme.text-dim;
+                font-size: Theme.small-size;
+                vertical-alignment: center;
+            }
+        }
         VerticalLayout {
             alignment: center;
-            spacing: 4px;
-            HorizontalLayout {
-                alignment: center;
-                spacing: 8px;
-                Text {
-                    text: @tr("align.reference.label");
-                    color: Theme.text-dim;
-                    font-size: Theme.small-size;
-                    vertical-alignment: center;
-                }
-                MixGauge { value <=> root.preview-balance; }
-                Text {
-                    text: @tr("align.audio.label");
-                    color: Theme.text-dim;
-                    font-size: Theme.small-size;
-                    vertical-alignment: center;
-                }
-            }
-            HorizontalLayout {
-                alignment: center;
-                LabeledToggle {
-                    text: @tr("align.preview.split");
-                    checked <=> root.preview-split;
-                }
+            LabeledToggle {
+                text: @tr("align.preview.split");
+                checked <=> root.preview-split;
             }
         }
     }
 
+    // ノーマライズは中央に置くが、狭いウィンドウでは試聴の組と重ならないよう左へずらす
     LabeledToggle {
-        x: Theme.side-padding + root.track-width - self.width;
+        x: max(
+            back-button.x + back-button.width + 12px,
+            min((root.width - self.width) / 2, preview-group.x - root.preview-spacing - self.width));
         y: Theme.top-area + (root.top-row-height - self.height) / 2;
         width: self.min-width;
         height: self.min-height;
@@ -378,15 +385,16 @@ export component AlignScreen inherits ScreenCard {
         x: Theme.side-padding;
         y: root.bottom-row-y + (root.row-height - self.height) / 2;
         width: self.min-width;
-        primary: true;
+        outlined: true;
         text: root.auto-state == 1 ? @tr("align.auto.running") : @tr("align.auto");
         enabled: root.reference-state == 1 && root.auto-state != 1;
         clicked => { root.auto-align(); }
     }
-    // 自動で合わせた結果の知らせは、ボタンの下に小さく出す（行の中央の微調整と重ならないように）
+    // 自動で合わせた結果の知らせは、ボタンの下にボタンと中央をそろえて出す
+    // （行の中央の微調整と重ならないように。ボタンより長い場合も画面の端からははみ出させない）
     if root.auto-state == 2 || root.auto-state == 3: Text {
-        x: Theme.side-padding + 4px;
-        y: root.bottom-row-y + root.row-height + 2px;
+        x: max(8px, auto-button.x + (auto-button.width - self.width) / 2);
+        y: auto-button.y + auto-button.height + 8px;
         text: root.auto-state == 2 ? @tr("align.auto.not-found") : @tr("align.auto.low-confidence");
         color: Theme.text-dim;
         font-size: Theme.small-size;
@@ -398,10 +406,10 @@ export component AlignScreen inherits ScreenCard {
         y: root.bottom-row-y;
         width: self.preferred-width;
         height: root.row-height;
-        spacing: 2px;
-        PillButton { text: @tr("align.nudge.minus100"); clicked => { root.offset -= 100; root.adjusted-by-hand(); } }
-        PillButton { text: @tr("align.nudge.minus10"); clicked => { root.offset -= 10; root.adjusted-by-hand(); } }
-        PillButton { text: @tr("align.nudge.minus1"); clicked => { root.offset -= 1; root.adjusted-by-hand(); } }
+        spacing: 4px;
+        RoundButton { text: @tr("align.nudge.minus100"); clicked => { root.offset -= 100; root.adjusted-by-hand(); } }
+        RoundButton { text: @tr("align.nudge.minus10"); clicked => { root.offset -= 10; root.adjusted-by-hand(); } }
+        RoundButton { text: @tr("align.nudge.minus1"); clicked => { root.offset -= 1; root.adjusted-by-hand(); } }
         Text {
             min-width: 160px;
             text: @tr("align.offset {0}", Format.signed-samples(root.offset));
@@ -411,9 +419,9 @@ export component AlignScreen inherits ScreenCard {
             horizontal-alignment: center;
             vertical-alignment: center;
         }
-        PillButton { text: @tr("align.nudge.plus1"); clicked => { root.offset += 1; root.adjusted-by-hand(); } }
-        PillButton { text: @tr("align.nudge.plus10"); clicked => { root.offset += 10; root.adjusted-by-hand(); } }
-        PillButton { text: @tr("align.nudge.plus100"); clicked => { root.offset += 100; root.adjusted-by-hand(); } }
+        RoundButton { text: @tr("align.nudge.plus1"); clicked => { root.offset += 1; root.adjusted-by-hand(); } }
+        RoundButton { text: @tr("align.nudge.plus10"); clicked => { root.offset += 10; root.adjusted-by-hand(); } }
+        RoundButton { text: @tr("align.nudge.plus100"); clicked => { root.offset += 100; root.adjusted-by-hand(); } }
     }
 
     PillButton {
@@ -421,6 +429,7 @@ export component AlignScreen inherits ScreenCard {
         y: root.bottom-row-y + (root.row-height - self.height) / 2;
         width: self.min-width;
         text: @tr("align.reset");
+        text-color: Theme.error;
         enabled: root.offset != 0;
         clicked => {
             root.offset = 0;
