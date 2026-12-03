@@ -27,7 +27,7 @@ pub fn size(bytes: u64) -> String {
 }
 
 /// 項目の区切り
-const SEPARATOR: &str = " · ";
+pub const SEPARATOR: &str = " · ";
 
 /// 動画の情報（チャンネル・長さ・解像度・fps）を1行にまとめる。分からない項目は省く
 pub fn video_meta(video: &VideoPreview) -> String {

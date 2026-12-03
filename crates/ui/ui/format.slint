@@ -1,0 +1,7 @@
+// Rust 側で書式を整える値の表記。画面の値が変わるたびに呼ばれるよう pure にする
+// （実装は crates/ui/src/format.rs。コントローラーがつなぐ）
+
+export global Format {
+    // 音源をずらす量（標本数）を3桁ごとに区切る。遅らせる（正の）場合は "+" を付ける
+    pure callback signed-samples(int) -> string;
+}

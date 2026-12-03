@@ -16,6 +16,9 @@ export global Messages {
     // ---- 入力画面 ----
     public pure function video-failed-title() -> string { return @tr("input.video.failed"); }
 
+    // ---- 完了画面 ----
+    public pure function done-offset(samples: string) -> string { return @tr("done.offset {0}", samples); }
+
     // ---- 通知（トースト） ----
     public pure function toast-tools-check-failed(reason: string) -> string { return @tr("toast.tools.check-failed {0}", reason); }
 

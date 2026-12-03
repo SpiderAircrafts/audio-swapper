@@ -1,9 +1,11 @@
 import { Theme } from "theme.slint";
 import { WindowButton, NextArrow, Toast } from "widgets.slint";
 import { PreparingScreen, InputScreen, CreatingScreen, DoneScreen } from "screens.slint";
+import { AlignScreen } from "align.slint";
 import { Messages } from "messages.slint";
+import { Format } from "format.slint";
 
-export { Theme, Messages }
+export { Theme, Messages, Format }
 
 // ウィンドウ端のサイズ変更領域。direction は実装側の ResizeDirection に対応
 component ResizeEdge inherits TouchArea {
@@ -17,7 +19,7 @@ component ResizeEdge inherits TouchArea {
 }
 
 // 画面番号
-export enum Screen { preparing, input, creating, done }
+export enum Screen { preparing, input, align, creating, done }
 
 export component AppWindow inherits Window {
     no-frame: true;
@@ -44,6 +46,18 @@ export component AppWindow inherits Window {
     in property <[string]> audio-warnings;
     in-out property <bool> upscale;
     in property <bool> next-ready;
+    // 位置合わせ（各値の意味は AlignScreen を参照）
+    in property <float> align-duration;
+    in property <int> reference-state;
+    in property <string> reference-path;
+    in property <float> reference-duration;
+    in property <string> audio-path;
+    in property <float> audio-duration;
+    in-out property <int> align-offset;
+    in-out property <bool> normalize: true;
+    in property <float> normalized-gain: 1;
+    in property <int> auto-state;
+    in-out property <float> handle-ratio: 0.1;
     // 作成中
     in property <float> job-progress;
     in property <string> job-status;
@@ -62,6 +76,9 @@ export component AppWindow inherits Window {
     callback choose-audio();
     callback audio-dropped(data-transfer);
     callback audio-cleared();
+    callback open-align();
+    callback auto-align();
+    callback back-to-input();
     callback start-job();
     callback cancel-job();
     callback open-output();
@@ -92,12 +109,13 @@ export component AppWindow inherits Window {
     // 取り除いたカードは画面外に残るため、遷移中以外は描かない（サイズ変更時に上から覗くのを防ぐ）
     property <int> index: root.screen == Screen.preparing ? 0
         : root.screen == Screen.input ? 1
-        : root.screen == Screen.creating ? 2 : 3;
+        : root.screen == Screen.align ? 2
+        : root.screen == Screen.creating ? 3 : 4;
     DoneScreen {
         width: root.width;
         height: root.height;
-        y: root.index > 3 ? -root.height : 0px;
-        visible: root.index <= 3 || root.moving;
+        y: root.index > 4 ? -root.height : 0px;
+        visible: root.index <= 4 || root.moving;
         animate y { duration: 420ms; easing: ease-in-out-quart; }
         output-name: root.output-name;
         output-meta: root.output-meta;
@@ -109,12 +127,32 @@ export component AppWindow inherits Window {
     CreatingScreen {
         width: root.width;
         height: root.height;
-        y: root.index > 2 ? -root.height : 0px;
-        visible: root.index <= 2 || root.moving;
+        y: root.index > 3 ? -root.height : 0px;
+        visible: root.index <= 3 || root.moving;
         animate y { duration: 420ms; easing: ease-in-out-quart; }
         progress: root.job-progress;
         status: root.job-status;
         cancel => { root.cancel-job(); }
+    }
+    AlignScreen {
+        width: root.width;
+        height: root.height;
+        y: root.index > 2 ? -root.height : 0px;
+        visible: root.index <= 2 || root.moving;
+        animate y { duration: 420ms; easing: ease-in-out-quart; }
+        duration-secs: root.align-duration;
+        reference-state: root.reference-state;
+        reference-path: root.reference-path;
+        reference-duration-secs: root.reference-duration;
+        audio-path: root.audio-path;
+        audio-duration-secs: root.audio-duration;
+        offset <=> root.align-offset;
+        normalize <=> root.normalize;
+        normalized-gain: root.normalized-gain;
+        auto-state: root.auto-state;
+        handle-ratio <=> root.handle-ratio;
+        auto-align => { root.auto-align(); }
+        back => { root.back-to-input(); }
     }
     InputScreen {
         width: root.width;
@@ -177,13 +215,19 @@ export component AppWindow inherits Window {
         WindowButton { icon: 3; clicked => { root.close(); } }
     }
 
-    // 下部中央の次へ矢印（入力画面のみ）
+    // 下部中央の次へ矢印（入力画面 → 位置合わせ画面 → 作成）
     NextArrow {
         x: (root.width - self.width) / 2;
         y: root.height - Theme.bottom-area + (Theme.bottom-area - self.height) / 2;
-        active: root.next-ready && root.screen == Screen.input;
-        hidden: root.moving || root.screen != Screen.input;
-        clicked => { root.start-job(); }
+        active: (root.next-ready && root.screen == Screen.input) || root.screen == Screen.align;
+        hidden: root.moving || (root.screen != Screen.input && root.screen != Screen.align);
+        clicked => {
+            if (root.screen == Screen.input) {
+                root.open-align();
+            } else {
+                root.start-job();
+            }
+        }
     }
 
     // 画面下部のエラートースト

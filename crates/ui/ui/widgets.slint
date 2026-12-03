@@ -30,7 +30,7 @@ export component WindowButton inherits Rectangle {
 }
 
 // 小さな文字ボタン（貼付・変更 など）。記号はフォントに依存しないよう図形で描く
-// icon: 0=なし 1=閉じる（×） 2=追加（＋） 3=貼り付け（クリップボード）
+// icon: 0=なし 1=閉じる（×） 2=追加（＋） 3=貼り付け（クリップボード） 4=上向きのシェブロン（戻る）
 export component PillButton inherits Rectangle {
     in property <string> text;
     in property <int> icon;
@@ -58,6 +58,7 @@ export component PillButton inherits Rectangle {
             stroke-width: 1.4px;
             commands: root.icon == 1 ? "M 3 3 L 13 13 M 13 3 L 3 13"
                 : root.icon == 2 ? "M 8 2 L 8 14 M 2 8 L 14 8"
+                : root.icon == 4 ? "M 2 11 L 8 5 L 14 11"
                 : "M 5.5 1.5 L 10.5 1.5 L 10.5 4 L 5.5 4 Z M 5.5 2.75 L 3 2.75 L 3 14.5 L 13 14.5 L 13 2.75 L 10.5 2.75 M 5.5 8 L 10.5 8 M 5.5 11 L 9 11";
         }
         if root.text != "": Text {
@@ -93,6 +94,52 @@ export component ToggleSwitch inherits Rectangle {
         animate x { duration: 150ms; easing: ease-out-quart; }
     }
     TouchArea {
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// チェックボックス（角丸四角の枠。ON で青く塗り、白いチェックを描く）。文字を押しても切り替わる
+export component CheckBox inherits Rectangle {
+    in property <string> text;
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    height: 34px;
+    min-width: row.preferred-width;
+    row := HorizontalLayout {
+        spacing: 8px;
+        VerticalLayout {
+            alignment: center;
+            Rectangle {
+                width: 18px;
+                height: 18px;
+                border-radius: 4px;
+                border-width: root.checked ? 0 : 1.5px;
+                border-color: touch.has-hover ? Theme.text : Theme.text-dim;
+                background: root.checked ? Theme.toggle-on : transparent;
+                animate background { duration: 120ms; }
+                if root.checked: Path {
+                    width: 12px;
+                    height: 12px;
+                    viewbox-width: 16;
+                    viewbox-height: 16;
+                    stroke: Theme.toggle-knob;
+                    stroke-width: 2px;
+                    commands: "M 3 8.5 L 6.5 12 L 13 4.5";
+                }
+            }
+        }
+        Text {
+            text: root.text;
+            color: Theme.text;
+            font-size: Theme.body-size;
+            vertical-alignment: center;
+        }
+    }
+    touch := TouchArea {
         clicked => {
             root.checked = !root.checked;
             root.toggled(root.checked);

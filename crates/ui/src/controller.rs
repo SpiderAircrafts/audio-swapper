@@ -8,15 +8,18 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use audio_swapper_service::{
-    ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService, ServiceError, ToolsEvent,
+    ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService, ServiceError,
+    ToolsEvent, Waveform,
 };
 use slint::{ComponentHandle, JoinHandle, ModelRc, SharedString, VecModel};
 
 use crate::format::{
-    Status, audio_meta, is_toast_warning, job_status, size, tools_status, video_meta,
+    SEPARATOR, Status, audio_meta, is_toast_warning, job_status, signed_samples, size,
+    tools_status, video_meta,
 };
 use crate::progress::{JobProgress, ToolsProgress};
-use crate::{AppWindow, Messages, Screen};
+use crate::waveform::{MAX_COLUMNS, columns, path_commands};
+use crate::{AppWindow, Format, Messages, Screen};
 
 /// 動画情報・音源の取得状態（画面の video-state / audio-state と対応）
 mod state {
@@ -26,6 +29,24 @@ mod state {
     pub const FAILED: i32 = 3;
 }
 
+/// 元動画の音声の取得状態（画面の reference-state と対応）
+mod reference {
+    pub const LOADING: i32 = 0;
+    pub const READY: i32 = 1;
+    pub const NONE: i32 = 2;
+    pub const FAILED: i32 = 3;
+}
+
+/// 自動で合わせる処理の状態（画面の auto-state と対応）
+mod auto {
+    pub const IDLE: i32 = 0;
+    pub const RUNNING: i32 = 1;
+    pub const NOT_FOUND: i32 = 2;
+}
+
+/// 位置合わせ画面の目印のハンドルの最初の位置（動画の長さに対する割合）
+const INITIAL_HANDLE_RATIO: f32 = 0.1;
+
 #[derive(Default)]
 struct State {
     tools_ready: bool,
@@ -33,10 +54,19 @@ struct State {
     video_url: Option<String>,
     /// 取得の世代。取得中に入力が変わった場合、古い結果を捨てるために使う
     video_generation: u64,
+    /// 動画の長さ（秒）。位置合わせ画面の横幅の基準にする
+    video_duration: Option<f64>,
     audio: Option<PathBuf>,
     audio_generation: u64,
+    audio_waveform: Option<Waveform>,
+    /// 位置合わせ画面を用意した動画と音源の組。組が変わったら合わせ直す
+    aligned_for: Option<(String, PathBuf)>,
+    /// 位置合わせ画面で実行中の処理（元動画の音声の取得・音量の測定・自動の推定）
+    align_tasks: Vec<JoinHandle<()>>,
     /// 実行中の作成処理。中断（キャンセル）に使う
     job: Option<JoinHandle<()>>,
+    /// 作成中の処理で音源をずらした量（完了画面に出す）
+    job_offset: i64,
 }
 
 pub struct Controller<S> {
@@ -82,6 +112,26 @@ impl<S: MuxerService + 'static> Controller<S> {
                 c.clear_audio();
             }
         });
+        let c = Rc::downgrade(&controller);
+        app.on_open_align(move || {
+            if let Some(c) = c.upgrade() {
+                c.open_align();
+            }
+        });
+        let c = Rc::downgrade(&controller);
+        app.on_auto_align(move || {
+            if let Some(c) = c.upgrade() {
+                c.auto_align();
+            }
+        });
+        let c = Rc::downgrade(&controller);
+        app.on_back_to_input(move || {
+            if let Some(c) = c.upgrade() {
+                c.back_to_input();
+            }
+        });
+        app.global::<Format>()
+            .on_signed_samples(|samples| signed_samples(i64::from(samples)).into());
         let c = Rc::downgrade(&controller);
         app.on_start_job(move || {
             if let Some(c) = c.upgrade() {
@@ -182,7 +232,9 @@ impl<S: MuxerService + 'static> Controller<S> {
                     app.set_video_title(video.title.clone().into());
                     app.set_video_meta(video_meta(&video).into());
                     app.set_video_state(state::READY);
-                    this.state.borrow_mut().video_url = Some(url);
+                    let mut s = this.state.borrow_mut();
+                    s.video_url = Some(url);
+                    s.video_duration = video.duration_secs;
                 }
                 Err(e) => {
                     app.set_video_title(app.global::<Messages>().invoke_video_failed_title());
@@ -249,7 +301,9 @@ impl<S: MuxerService + 'static> Controller<S> {
                         .collect();
                     app.set_audio_warnings(ModelRc::new(VecModel::from(warnings)));
                     app.set_audio_state(state::READY);
-                    this.state.borrow_mut().audio = Some(path);
+                    let mut s = this.state.borrow_mut();
+                    s.audio = Some(path);
+                    s.audio_waveform = Some(audio.waveform);
                 }
                 Err(e) => {
                     app.set_audio_meta(error_text(&app, &e));
@@ -274,7 +328,129 @@ impl<S: MuxerService + 'static> Controller<S> {
         self.refresh_next();
     }
 
-    /// 作成を始める（入力画面の次へ矢印）
+    /// 位置合わせ画面を開く（入力画面の次へ矢印）。
+    ///
+    /// 動画と音源の組が前回と同じなら、合わせた状態をそのまま残す。組が変わったら
+    /// ずらす量などを戻し、元動画の音声の取得と、ノーマライズの下げ幅の測定を始める
+    pub fn open_align(self: &Rc<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let (Some(url), Some(audio)) = ({
+            let s = self.state.borrow();
+            (s.video_url.clone(), s.audio.clone())
+        }) else {
+            return;
+        };
+        app.set_screen(Screen::Align);
+        let key = (url.clone(), audio.clone());
+        // 取得に失敗していた場合は取得し直す
+        if self.state.borrow().aligned_for.as_ref() == Some(&key)
+            && app.get_reference_state() != reference::FAILED
+        {
+            return;
+        }
+
+        let (waveform, duration) = {
+            let mut s = self.state.borrow_mut();
+            // 前の組の取得・推定は結果を使わないため止める
+            for task in s.align_tasks.drain(..) {
+                task.abort();
+            }
+            s.aligned_for = Some(key);
+            let waveform = s.audio_waveform.clone().unwrap_or_default();
+            let duration = s
+                .video_duration
+                .filter(|d| *d > 0.0)
+                .unwrap_or_else(|| waveform.duration_secs());
+            (waveform, duration)
+        };
+        app.set_align_duration(duration as f32);
+        app.set_audio_path(path_commands(&columns(&waveform.peaks, MAX_COLUMNS)).into());
+        app.set_audio_duration(waveform.duration_secs() as f32);
+        app.set_align_offset(0);
+        app.set_handle_ratio(INITIAL_HANDLE_RATIO);
+        app.set_normalize(true);
+        app.set_normalized_gain(1.0);
+        app.set_auto_state(auto::IDLE);
+        app.set_reference_state(reference::LOADING);
+
+        let this = Rc::clone(self);
+        let service = Rc::clone(&self.service);
+        let load = spawn(async move {
+            let result = service.load_reference(url).await;
+            let Some(app) = this.app.upgrade() else {
+                return;
+            };
+            match result {
+                Ok(Some(waveform)) => {
+                    let commands = path_commands(&columns(&waveform.peaks, MAX_COLUMNS));
+                    app.set_reference_path(commands.into());
+                    app.set_reference_duration(waveform.duration_secs() as f32);
+                    app.set_reference_state(reference::READY);
+                }
+                Ok(None) => app.set_reference_state(reference::NONE),
+                Err(e) => {
+                    app.set_reference_state(reference::FAILED);
+                    show_toast(&app, ToastKind::Error, error_text(&app, &e));
+                }
+            }
+        });
+
+        let this = Rc::clone(self);
+        let service = Rc::clone(&self.service);
+        let measure = spawn(async move {
+            // 測れなくても位置合わせはできるため、波形の高さを変えないだけにする
+            let Ok(gain_db) = service.measure_gain(audio, duration).await else {
+                return;
+            };
+            if let Some(app) = this.app.upgrade() {
+                let gain = 10_f64.powf(gain_db / 20.0).clamp(0.0, 1.0);
+                app.set_normalized_gain(gain as f32);
+            }
+        });
+        self.state.borrow_mut().align_tasks.extend([load, measure]);
+    }
+
+    /// 自動で合わせる（位置合わせ画面）。決めきれなければ、その旨をボタンの横に出す
+    pub fn auto_align(self: &Rc<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        let Some((url, audio)) = self.state.borrow().aligned_for.clone() else {
+            return;
+        };
+        app.set_auto_state(auto::RUNNING);
+        let this = Rc::clone(self);
+        let service = Rc::clone(&self.service);
+        let task = spawn(async move {
+            let result = service.estimate_offset(url, audio).await;
+            let Some(app) = this.app.upgrade() else {
+                return;
+            };
+            match result {
+                Ok(Some(offset)) => {
+                    app.set_align_offset(clamp_to_i32(offset));
+                    app.set_auto_state(auto::IDLE);
+                }
+                Ok(None) => app.set_auto_state(auto::NOT_FOUND),
+                Err(e) => {
+                    app.set_auto_state(auto::IDLE);
+                    show_toast(&app, ToastKind::Error, error_text(&app, &e));
+                }
+            }
+        });
+        self.state.borrow_mut().align_tasks.push(task);
+    }
+
+    /// 入力画面へ戻る（位置合わせ画面）。合わせた状態は、動画と音源が同じなら残る
+    pub fn back_to_input(self: &Rc<Self>) {
+        if let Some(app) = self.app.upgrade() {
+            app.set_screen(Screen::Input);
+        }
+    }
+
+    /// 作成を始める（位置合わせ画面の次へ矢印）
     pub fn start_job(self: &Rc<Self>) {
         let Some(app) = self.app.upgrade() else {
             return;
@@ -287,10 +463,10 @@ impl<S: MuxerService + 'static> Controller<S> {
         };
         let options = JobOptions {
             upscale: app.get_upscale(),
-            // 第1段階ではノーマライズの切り替えを画面に出さず、常に有効にする
-            normalize: true,
-            audio_offset_samples: 0,
+            normalize: app.get_normalize(),
+            audio_offset_samples: i64::from(app.get_align_offset()),
         };
+        self.state.borrow_mut().job_offset = options.audio_offset_samples;
         let mut progress = JobProgress::new(&options);
         app.set_job_progress(0.0);
         app.set_job_status(app.global::<Messages>().invoke_status_job_starting());
@@ -332,9 +508,16 @@ impl<S: MuxerService + 'static> Controller<S> {
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default();
                     app.set_output_name(name.into());
-                    let meta = std::fs::metadata(&output.path)
+                    let mut meta = std::fs::metadata(&output.path)
                         .map(|m| size(m.len()))
                         .unwrap_or_default();
+                    let offset = this.state.borrow().job_offset;
+                    if offset != 0 {
+                        let text = app
+                            .global::<Messages>()
+                            .invoke_done_offset(signed_samples(offset).into());
+                        meta = format!("{meta}{SEPARATOR}{text}");
+                    }
                     app.set_output_meta(meta.into());
                     app.set_thumbnail(
                         output
@@ -348,7 +531,8 @@ impl<S: MuxerService + 'static> Controller<S> {
                     app.set_screen(Screen::Done);
                 }
                 Err(e) => {
-                    app.set_screen(Screen::Input);
+                    // 合わせた状態を残したまま、作成を始める前の画面へ戻す
+                    app.set_screen(Screen::Align);
                     show_toast(&app, ToastKind::Error, error_text(&app, &e));
                 }
             }
@@ -356,13 +540,14 @@ impl<S: MuxerService + 'static> Controller<S> {
         self.state.borrow_mut().job = Some(handle);
     }
 
-    /// 作成を中断する（作成中画面のキャンセル）。外部ツールも停止する
+    /// 作成を中断する（作成中画面のキャンセル）。外部ツールも停止し、作成を始める前の
+    /// 位置合わせ画面へ戻る
     pub fn cancel_job(self: &Rc<Self>) {
         if let Some(job) = self.state.borrow_mut().job.take() {
             job.abort();
         }
         if let Some(app) = self.app.upgrade() {
-            app.set_screen(Screen::Input);
+            app.set_screen(Screen::Align);
         }
     }
 
@@ -370,6 +555,8 @@ impl<S: MuxerService + 'static> Controller<S> {
     pub fn new_job(self: &Rc<Self>) {
         self.clear_url();
         self.clear_audio();
+        // 同じ動画と音源を選び直しても、位置合わせは最初からやり直す
+        self.state.borrow_mut().aligned_for = None;
         if let Some(app) = self.app.upgrade() {
             app.set_screen(Screen::Input);
         }
@@ -382,6 +569,11 @@ impl<S: MuxerService + 'static> Controller<S> {
         let s = self.state.borrow();
         app.set_next_ready(s.tools_ready && s.video_url.is_some() && s.audio.is_some());
     }
+}
+
+/// 画面の整数（32bit）に収まるよう丸める。ずらす量は 48kHz で約12時間分まで表せるので足りる
+fn clamp_to_i32(value: i64) -> i32 {
+    value.clamp(i64::from(i32::MIN), i64::from(i32::MAX)) as i32
 }
 
 fn spawn<F: std::future::Future<Output = ()> + 'static>(future: F) -> JoinHandle<()> {

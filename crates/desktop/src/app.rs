@@ -12,6 +12,15 @@ use crate::{platform, window};
 
 /// 画面を組み立て、`service` をつないで起動する（ウィンドウを閉じるまで戻らない）
 pub fn run<S: MuxerService + 'static>(service: S) -> Result<(), slint::PlatformError> {
+    run_with(service, |_| {})
+}
+
+/// [`run`] と同じく起動し、起動直後に `after_start` で画面を操作する
+/// （プレビューで特定の画面まで進めて確認するため）
+pub fn run_with<S: MuxerService + 'static>(
+    service: S,
+    after_start: impl FnOnce(&Rc<Controller<S>>) + 'static,
+) -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
     // 画面の文言は翻訳ファイルに集約しているため、言語を選ばないと管理用のキーが表示される。
     // 当面は日本語のみ
@@ -22,6 +31,9 @@ pub fn run<S: MuxerService + 'static>(service: S) -> Result<(), slint::PlatformE
     platform::setup(&app, &controller);
     // 外部ツールの用意はイベントループの開始直後に始める
     let c = Rc::clone(&controller);
-    slint::Timer::single_shot(Duration::ZERO, move || c.start());
+    slint::Timer::single_shot(Duration::ZERO, move || {
+        c.start();
+        after_start(&c);
+    });
     app.run()
 }

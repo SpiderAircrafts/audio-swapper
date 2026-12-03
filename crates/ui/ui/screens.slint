@@ -2,7 +2,7 @@ import { Theme } from "theme.slint";
 import { PillButton, ToggleSwitch, ProgressBackdrop } from "widgets.slint";
 
 // 画面1枚分のカード。上部にタイトル、その下にコンテンツを置く
-component ScreenCard inherits Rectangle {
+export component ScreenCard inherits Rectangle {
     in property <string> title;
     background: Theme.window-bg;
     clip: true;
@@ -20,7 +20,7 @@ component ScreenCard inherits Rectangle {
 }
 
 // 小さな線画アイコン（フォントに依存しないよう図形で描く）
-component LineIcon inherits Path {
+export component LineIcon inherits Path {
     in property <int> kind; // 0=リンク 1=音符 2=映像 3=音声ファイル 4=チェック 5=再生 6=警告
     width: 18px;
     height: 18px;
