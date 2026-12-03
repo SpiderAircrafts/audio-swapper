@@ -74,18 +74,39 @@ pub fn info_args(tools: &Toolset, url: &str) -> Vec<OsString> {
 }
 
 /// `yt-dlp -J` が返す動画メタデータのうち、本アプリで使う項目。
-#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct VideoInfo {
     pub id: String,
     pub title: String,
+    /// チャンネル名。チャンネルを持たない投稿元では投稿者名
+    pub channel: Option<String>,
     /// 動画の長さ（秒）
     pub duration: Option<f64>,
     pub formats: Vec<Format>,
 }
 
+/// `yt-dlp -J` の JSON のうち読み取る項目。
+#[derive(Deserialize)]
+struct RawVideoInfo {
+    id: String,
+    title: String,
+    channel: Option<String>,
+    uploader: Option<String>,
+    duration: Option<f64>,
+    formats: Vec<Format>,
+}
+
 /// `yt-dlp -J` の出力（JSON文字列）を解釈する。
 pub fn parse_video_info(json: &str) -> Result<VideoInfo, serde_json::Error> {
-    serde_json::from_str(json)
+    let raw: RawVideoInfo = serde_json::from_str(json)?;
+    Ok(VideoInfo {
+        id: raw.id,
+        title: raw.title,
+        // YouTube 以外（yt-dlp の対応サイト）ではチャンネル名が無く、投稿者名のみのことがある
+        channel: raw.channel.or(raw.uploader),
+        duration: raw.duration,
+        formats: raw.formats,
+    })
 }
 
 /// yt-dlp が返す `formats` 配列の1要素。選定に必要な項目のみ保持する。
@@ -600,5 +621,23 @@ mod tests {
         std::fs::write(dir.path().join("video.webm.ytdl"), b"").unwrap();
 
         assert_eq!(find_downloaded_file(dir.path()), None);
+    }
+
+    #[test]
+    fn 動画情報からチャンネル名を読み取る() {
+        let json = r#"{"id": "x", "title": "t", "channel": "Tokyo Motion", "uploader": "tokyo_motion", "formats": []}"#;
+
+        let info = parse_video_info(json).unwrap();
+
+        assert_eq!(info.channel.as_deref(), Some("Tokyo Motion"));
+    }
+
+    #[test]
+    fn チャンネル名が無ければ投稿者名を使う() {
+        let json = r#"{"id": "x", "title": "t", "uploader": "uploader name", "formats": []}"#;
+
+        let info = parse_video_info(json).unwrap();
+
+        assert_eq!(info.channel.as_deref(), Some("uploader name"));
     }
 }
