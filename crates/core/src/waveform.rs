@@ -4,6 +4,11 @@ use std::ffi::OsString;
 use std::ops::Range;
 use std::path::Path;
 
+/// 波形の表示用に復号するサンプルレート。形を見るだけなので低くてよい
+pub const WAVEFORM_SAMPLE_RATE: u32 = 8_000;
+/// 波形の1秒あたりの区間数（10ms ごと）
+pub const PEAKS_PER_SEC: u32 = 100;
+
 /// 音声をモノラル・`sample_rate` の 32bit 浮動小数点で標準出力へ復号する ffmpeg の引数。
 /// 映像・音声一体型のファイルでも最初の音声だけを使う
 pub fn decode_args(audio: &Path, sample_rate: u32) -> Vec<OsString> {

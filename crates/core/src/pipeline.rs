@@ -10,7 +10,8 @@ use crate::muxer::{MuxOptions, MuxPaths, plan_output};
 use crate::naming::file_stem_from_title;
 use crate::probe::{AudioWarning, RECOMMENDED_SAMPLE_RATE, audio_warnings};
 use crate::runner::Runner;
-use crate::ytdlp::{StreamSource, VideoInfo, select_best_video};
+use crate::waveform::{PEAKS_PER_SEC, WAVEFORM_SAMPLE_RATE, peaks};
+use crate::ytdlp::{StreamSource, VideoInfo, select_audio, select_best_video};
 
 /// 処理の進行状況の通知。
 #[derive(Debug, Clone, PartialEq)]
@@ -209,4 +210,32 @@ pub async fn estimate_offset(
         lag - radius..=lag + radius,
     );
     Ok(Some(refined.unwrap_or(lag)))
+}
+
+/// 音声ファイルから、波形の表示用データ（10ms ごとの振幅の最大）を作る。
+pub async fn load_waveform(runner: &Runner, audio: &Path) -> Result<Vec<f32>, Error> {
+    let samples = runner.decode_mono(audio, WAVEFORM_SAMPLE_RATE).await?;
+    Ok(peaks(
+        &samples,
+        (WAVEFORM_SAMPLE_RATE / PEAKS_PER_SEC) as usize,
+    ))
+}
+
+/// 位置合わせに使う元動画の音声を `dir` へダウンロードし、保存先を返す。
+///
+/// 位置合わせ画面では映像を先読みせず、音声だけを先に取得する。
+/// 元動画に音声が無ければ（無音の動画など）`None`
+pub async fn download_reference_audio(
+    runner: &Runner,
+    url: &str,
+    info: &VideoInfo,
+    dir: &Path,
+) -> Result<Option<PathBuf>, Error> {
+    let Some(format) = select_audio(&info.formats) else {
+        return Ok(None);
+    };
+    let path = runner
+        .download_video(url, &format.format_id, dir, |_| {})
+        .await?;
+    Ok(Some(path))
 }

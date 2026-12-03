@@ -9,7 +9,7 @@ use std::process::Command;
 
 use audio_swapper_core::binary::{Tool, Toolset, default_bin_dir};
 use audio_swapper_core::muxer::{MuxOptions, MuxPaths, plan_output};
-use audio_swapper_core::pipeline::{Event, Warning, estimate_offset, mux_local};
+use audio_swapper_core::pipeline::{Event, Warning, estimate_offset, load_waveform, mux_local};
 use audio_swapper_core::probe::AudioWarning;
 use audio_swapper_core::runner::Runner;
 
@@ -483,4 +483,26 @@ async fn 実際のffmpegで別の音声どうしならズレを提案しない()
             .unwrap(),
         None
     );
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで音声ファイルから10msごとの波形を作れる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    // 1秒目にだけクリックがある、2秒の音源
+    let audio = click_audio(&tools, dir.path(), 48_000, 48_000);
+    let runner = Runner::new(tools.clone());
+
+    let peaks = load_waveform(&runner, &audio).await.unwrap();
+
+    // 2秒 × 100区間
+    assert_eq!(peaks.len(), 200);
+    let loudest = peaks
+        .iter()
+        .enumerate()
+        .max_by(|a, b| a.1.total_cmp(b.1))
+        .unwrap()
+        .0;
+    assert!((99..=100).contains(&loudest), "{loudest}");
 }

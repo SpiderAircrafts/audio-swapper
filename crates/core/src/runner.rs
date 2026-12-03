@@ -47,7 +47,8 @@ impl Runner {
         parse_video_info(&output.stdout).map_err(Error::VideoInfo)
     }
 
-    /// 指定フォーマットの映像を `out_dir` へダウンロードし、保存先のパスを返す。
+    /// 指定フォーマット（映像に限らず、元動画の音声のみのものも）を `out_dir` へダウンロードし、
+    /// 保存先のパスを返す。
     pub async fn download_video(
         &self,
         url: &str,
