@@ -109,9 +109,19 @@ pub struct VideoSummary {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ToolsEvent {
     Checking,
+    /// これから取得するツール名（取得順）。全体の進捗の表示に使う
+    Planned {
+        names: Vec<String>,
+    },
     /// `name` を取得中（"yt-dlp" / "ffmpeg" / "deno"）
     Downloading {
         name: String,
+    },
+    /// `name` のダウンロードの進捗（バイト数）。総量が分からなければ `None`
+    Progress {
+        name: String,
+        downloaded: u64,
+        total: Option<u64>,
     },
 }
 

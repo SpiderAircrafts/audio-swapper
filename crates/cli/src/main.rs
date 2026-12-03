@@ -69,9 +69,19 @@ async fn run(args: &Args) -> Result<PathBuf, Box<dyn std::error::Error>> {
         &assets,
         &mut |event| match event {
             InstallEvent::Checking => bar.set_message("外部ツールの更新を確認中…"),
+            InstallEvent::Planned(_) => {}
             InstallEvent::Downloading(package) => {
                 bar.set_message(format!("{package} をダウンロード中…"))
             }
+            InstallEvent::Progress {
+                package,
+                downloaded,
+                total: Some(total),
+            } if total > 0 => bar.set_message(format!(
+                "{package} をダウンロード中… {:.0}%",
+                downloaded as f64 / total as f64 * 100.0
+            )),
+            InstallEvent::Progress { .. } => {}
         },
     )
     .await;

@@ -50,8 +50,20 @@ fn job_warning(warning: Warning, normalize: bool) -> JobWarning {
 pub fn tools_event(event: InstallEvent) -> ToolsEvent {
     match event {
         InstallEvent::Checking => ToolsEvent::Checking,
+        InstallEvent::Planned(packages) => ToolsEvent::Planned {
+            names: packages.iter().map(ToString::to_string).collect(),
+        },
         InstallEvent::Downloading(package) => ToolsEvent::Downloading {
             name: package.to_string(),
+        },
+        InstallEvent::Progress {
+            package,
+            downloaded,
+            total,
+        } => ToolsEvent::Progress {
+            name: package.to_string(),
+            downloaded,
+            total,
         },
     }
 }
@@ -191,6 +203,25 @@ mod tests {
             tools_event(InstallEvent::Downloading(Package::Ffmpeg)),
             ToolsEvent::Downloading {
                 name: "ffmpeg".into()
+            }
+        );
+
+        assert_eq!(
+            tools_event(InstallEvent::Planned(vec![Package::YtDlp, Package::Ffmpeg])),
+            ToolsEvent::Planned {
+                names: vec!["yt-dlp".into(), "ffmpeg".into()]
+            }
+        );
+        assert_eq!(
+            tools_event(InstallEvent::Progress {
+                package: Package::Deno,
+                downloaded: 10,
+                total: Some(40),
+            }),
+            ToolsEvent::Progress {
+                name: "deno".into(),
+                downloaded: 10,
+                total: Some(40),
             }
         );
 

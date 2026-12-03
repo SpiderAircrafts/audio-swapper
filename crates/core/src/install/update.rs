@@ -34,15 +34,28 @@ pub enum InstallError {
 pub trait Remote {
     /// 小さなテキスト（チェックサム）を取得する
     fn text(&self, url: &str) -> impl Future<Output = Result<String, InstallError>>;
-    /// 配布物を `dest` へダウンロードする
-    fn download(&self, url: &str, dest: &Path) -> impl Future<Output = Result<(), InstallError>>;
+    /// 配布物を `dest` へダウンロードする。受信の都度 `on_progress(受信済み, 総量)` を呼ぶ
+    fn download(
+        &self,
+        url: &str,
+        dest: &Path,
+        on_progress: impl FnMut(u64, Option<u64>),
+    ) -> impl Future<Output = Result<(), InstallError>>;
 }
 
 /// 取得・更新の進行状況。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InstallEvent {
     Checking,
+    /// これから取得する配布物（取得順）。全体の進捗を表示するため、ダウンロードの前にまとめて通知する
+    Planned(Vec<Package>),
     Downloading(Package),
+    /// ダウンロードの進捗（バイト数）。総量が分からなければ `None`
+    Progress {
+        package: Package,
+        downloaded: u64,
+        total: Option<u64>,
+    },
 }
 
 /// 取得・更新の結果。
@@ -67,33 +80,28 @@ pub async fn ensure_tools<R: Remote>(
     let mut manifest = Manifest::load(tools.dir());
     let mut report = EnsureReport::default();
 
-    let ytdlp = assets.get(Package::YtDlp);
+    // まず取得する配布物をすべて決める（全体の進捗を表示するため、ダウンロードの前に決めて通知する）
+    let mut planned: Vec<(Package, String)> = Vec::new();
     let ytdlp_present = !is_missing(Package::YtDlp);
     let mut ytdlp_changed = false;
     if let Some(hash) = tolerate(
-        fetch_expected_hash(remote, ytdlp).await,
+        fetch_expected_hash(remote, assets.get(Package::YtDlp)).await,
         ytdlp_present,
         &mut report,
     )? {
         // yt-dlp は実行ファイル単体で配布されるため、記録ではなく配置済みのファイル自体と比べる
         ytdlp_changed = sha256_file(&tools.path(Tool::YtDlp)).ok().as_ref() != Some(&hash);
         if ytdlp_changed {
-            on_event(InstallEvent::Downloading(Package::YtDlp));
-            let result = install(remote, tools, Package::YtDlp, ytdlp, &hash).await;
-            if tolerate(result, ytdlp_present, &mut report)?.is_some() {
-                report.installed.push(Package::YtDlp);
-            }
+            planned.push((Package::YtDlp, hash));
         }
     }
-
     for package in [Package::Ffmpeg, Package::Deno] {
         let present = !is_missing(package);
         if !(ytdlp_changed || !present) {
             continue;
         }
-        let asset = assets.get(package);
         let Some(hash) = tolerate(
-            fetch_expected_hash(remote, asset).await,
+            fetch_expected_hash(remote, assets.get(package)).await,
             present,
             &mut report,
         )?
@@ -103,11 +111,37 @@ pub async fn ensure_tools<R: Remote>(
         if present && manifest.hash_of(package) == Some(hash.as_str()) {
             continue;
         }
+        planned.push((package, hash));
+    }
+    if planned.is_empty() {
+        return Ok(report);
+    }
+
+    on_event(InstallEvent::Planned(
+        planned.iter().map(|(p, _)| *p).collect(),
+    ));
+    for (package, hash) in planned {
         on_event(InstallEvent::Downloading(package));
-        let result = install(remote, tools, package, asset, &hash).await;
-        if tolerate(result, present, &mut report)?.is_some() {
-            manifest.set(package, hash);
-            manifest.save(tools.dir())?;
+        let result = install(
+            remote,
+            tools,
+            package,
+            assets.get(package),
+            &hash,
+            |downloaded, total| {
+                on_event(InstallEvent::Progress {
+                    package,
+                    downloaded,
+                    total,
+                });
+            },
+        )
+        .await;
+        if tolerate(result, !is_missing(package), &mut report)?.is_some() {
+            if package != Package::YtDlp {
+                manifest.set(package, hash);
+                manifest.save(tools.dir())?;
+            }
             report.installed.push(package);
         }
     }
@@ -159,11 +193,14 @@ async fn install<R: Remote>(
     package: Package,
     asset: &Asset,
     expected_hash: &str,
+    on_progress: impl FnMut(u64, Option<u64>),
 ) -> Result<(), InstallError> {
     std::fs::create_dir_all(tools.dir())?;
     let work = tempfile::tempdir_in(tools.dir())?;
     let downloaded = work.path().join(&asset.file_name);
-    remote.download(&asset.url, &downloaded).await?;
+    remote
+        .download(&asset.url, &downloaded, on_progress)
+        .await?;
     if sha256_file(&downloaded)? != expected_hash {
         return Err(InstallError::ChecksumMismatch {
             file: asset.file_name.clone(),
@@ -291,13 +328,20 @@ mod tests {
             Ok(String::from_utf8(bytes.clone()).unwrap())
         }
 
-        async fn download(&self, url: &str, dest: &Path) -> Result<(), InstallError> {
+        async fn download(
+            &self,
+            url: &str,
+            dest: &Path,
+            mut on_progress: impl FnMut(u64, Option<u64>),
+        ) -> Result<(), InstallError> {
             let bytes = self
                 .files
                 .get(url)
                 .ok_or_else(|| InstallError::Http(format!("404: {url}")))?;
             self.downloaded.lock().unwrap().push(url.to_string());
             std::fs::write(dest, bytes)?;
+            let size = bytes.len() as u64;
+            on_progress(size, Some(size));
             Ok(())
         }
     }
@@ -496,5 +540,61 @@ mod tests {
         let result = ensure_tools(&remote, &tools, &assets(), &mut |_| {}).await;
 
         assert!(matches!(result, Err(InstallError::Http(_))));
+    }
+
+    fn collect_events(remote: &FakeRemote, tools: &Toolset) -> Vec<InstallEvent> {
+        let mut events = Vec::new();
+        let runtime = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        runtime
+            .block_on(ensure_tools(remote, tools, &assets(), &mut |e| {
+                events.push(e)
+            }))
+            .unwrap();
+        events
+    }
+
+    #[test]
+    fn 取得する配布物をダウンロードの前にまとめて通知する() {
+        // 準備中画面で、複数の配布物にまたがる全体の進捗を1本で表示するため
+        let dir = tempfile::tempdir().unwrap();
+        let tools = Toolset::new(dir.path());
+        let mut remote = FakeRemote::default();
+        publish_all(&mut remote, "v1", "v1", "v1");
+
+        let events = collect_events(&remote, &tools);
+
+        let planned = events
+            .iter()
+            .position(|e| {
+                *e == InstallEvent::Planned(vec![Package::YtDlp, Package::Ffmpeg, Package::Deno])
+            })
+            .expect("取得予定が通知されていない");
+        let first_download = events
+            .iter()
+            .position(|e| matches!(e, InstallEvent::Downloading(_)))
+            .unwrap();
+        assert!(planned < first_download, "{events:?}");
+    }
+
+    #[test]
+    fn ダウンロード中は受信済みと総バイト数を通知する() {
+        let dir = tempfile::tempdir().unwrap();
+        let tools = Toolset::new(dir.path());
+        let mut remote = FakeRemote::default();
+        publish_all(&mut remote, "v1", "v1", "v1");
+        let ytdlp_size = remote.files[&assets().get(Package::YtDlp).url].len() as u64;
+
+        let events = collect_events(&remote, &tools);
+
+        assert!(
+            events.contains(&InstallEvent::Progress {
+                package: Package::YtDlp,
+                downloaded: ytdlp_size,
+                total: Some(ytdlp_size),
+            }),
+            "{events:?}"
+        );
     }
 }

@@ -39,12 +39,21 @@ impl Remote for HttpRemote {
         self.get(url).await?.text().await.map_err(http_error)
     }
 
-    async fn download(&self, url: &str, dest: &Path) -> Result<(), InstallError> {
+    async fn download(
+        &self,
+        url: &str,
+        dest: &Path,
+        mut on_progress: impl FnMut(u64, Option<u64>),
+    ) -> Result<(), InstallError> {
         let mut response = self.get(url).await?;
+        let total = response.content_length();
         let mut file = tokio::fs::File::create(dest).await?;
+        let mut downloaded = 0u64;
         // ffmpeg は約 200MB あるため、メモリに載せず受信しながら書き出す
         while let Some(chunk) = response.chunk().await.map_err(http_error)? {
             file.write_all(&chunk).await?;
+            downloaded += chunk.len() as u64;
+            on_progress(downloaded, total);
         }
         file.flush().await?;
         Ok(())
