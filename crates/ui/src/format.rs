@@ -99,6 +99,15 @@ pub fn is_toast_warning(warning: &JobWarning) -> bool {
     matches!(warning, JobWarning::MuxedFallback)
 }
 
+/// ノーマライズを外せない音源か。浮動小数点の音源は 0dBFS を超え得るため、24bit への変換で
+/// 音割れしないよう必ず音量を下げる
+pub fn requires_normalize(audio: &AudioPreview) -> bool {
+    audio
+        .warnings
+        .iter()
+        .any(|w| matches!(w, JobWarning::FloatSamples { .. }))
+}
+
 /// 音源をずらす量（標本数）を、3桁ごとに区切って表す。遅らせる（正の）場合は "+" を付ける
 pub fn signed_samples(samples: i64) -> String {
     let digits = samples.unsigned_abs().to_string();
@@ -171,17 +180,19 @@ mod tests {
         assert_eq!(video_meta(&preview), "00:38 · 29.97fps");
     }
 
-    #[test]
-    fn 音源の情報を長さと大きさで表す() {
-        let preview = AudioPreview {
+    fn audio() -> AudioPreview {
+        AudioPreview {
             file_name: "mix.wav".into(),
             duration_secs: 40.0,
             size_bytes: 8_420_000,
             warnings: vec![],
             waveform: Default::default(),
-        };
+        }
+    }
 
-        assert_eq!(audio_meta(&preview), "00:40 · 8.42MB");
+    #[test]
+    fn 音源の情報を長さと大きさで表す() {
+        assert_eq!(audio_meta(&audio()), "00:40 · 8.42MB");
     }
 
     #[test]
@@ -252,5 +263,22 @@ mod tests {
         assert_eq!(signed_samples(-480), "-480");
         assert_eq!(signed_samples(-1_234_567), "-1,234,567");
         assert_eq!(signed_samples(0), "0");
+    }
+
+    #[test]
+    fn 浮動小数点の音源はノーマライズを外せない() {
+        // 0dBFS を超える部分が 24bit への変換で音割れしないよう、必ず音量を下げる
+        let mut audio = audio();
+        audio.warnings = vec![JobWarning::FloatSamples { normalized: true }];
+
+        assert!(requires_normalize(&audio));
+    }
+
+    #[test]
+    fn 整数の音源はノーマライズを選べる() {
+        let mut audio = audio();
+        audio.warnings = vec![JobWarning::SampleRate { actual: 44100 }];
+
+        assert!(!requires_normalize(&audio));
     }
 }
