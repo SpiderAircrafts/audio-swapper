@@ -10,9 +10,9 @@ use std::rc::Rc;
 use audio_swapper_service::{JobOptions, JobRequest, MuxerService, ToolsEvent};
 use slint::{ComponentHandle, JoinHandle, SharedString};
 
-use crate::format::{audio_meta, job_status, size, tools_status, video_meta};
+use crate::format::{Status, audio_meta, job_status, size, tools_status, video_meta};
 use crate::progress::{JobProgress, ToolsProgress};
-use crate::{AppWindow, Screen};
+use crate::{AppWindow, Messages, Screen};
 
 /// 動画情報・音源の取得状態（画面の video-state / audio-state と対応）
 mod state {
@@ -112,7 +112,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             }
             app.set_prep_progress(progress.apply(&event) as f32);
             if let Some(status) = tools_status(&event) {
-                app.set_prep_status(status.into());
+                app.set_prep_status(status_text(&app, &status));
             }
         };
         spawn(async move {
@@ -123,9 +123,10 @@ impl<S: MuxerService + 'static> Controller<S> {
             match result {
                 Ok(report) => {
                     if let Some(reason) = report.check_failed {
-                        app.set_toast_message(
-                            format!("外部ツールの更新を確認できませんでした（配置済みの版で続行します）: {reason}").into(),
-                        );
+                        let text = app
+                            .global::<Messages>()
+                            .invoke_toast_tools_check_failed(reason.into());
+                        app.set_toast_message(text);
                     }
                     this.state.borrow_mut().tools_ready = true;
                 }
@@ -180,7 +181,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                     this.state.borrow_mut().video_url = Some(url);
                 }
                 Err(e) => {
-                    app.set_video_title("動画の情報を取得できませんでした".into());
+                    app.set_video_title(app.global::<Messages>().invoke_video_failed_title());
                     app.set_video_meta(e.to_string().into());
                     app.set_video_state(state::FAILED);
                 }
@@ -279,7 +280,7 @@ impl<S: MuxerService + 'static> Controller<S> {
         };
         let mut progress = JobProgress::new(&options);
         app.set_job_progress(0.0);
-        app.set_job_status("開始しています…".into());
+        app.set_job_status(app.global::<Messages>().invoke_status_job_starting());
         app.set_screen(Screen::Creating);
 
         let weak = self.app.clone();
@@ -287,7 +288,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             let Some(app) = weak.upgrade() else { return };
             app.set_job_progress(progress.apply(&event) as f32);
             if let Some(status) = job_status(&event) {
-                app.set_job_status(status.into());
+                app.set_job_status(status_text(&app, &status));
             }
         };
         let request = JobRequest {
@@ -366,4 +367,18 @@ impl<S: MuxerService + 'static> Controller<S> {
 
 fn spawn<F: std::future::Future<Output = ()> + 'static>(future: F) -> JoinHandle<()> {
     slint::spawn_local(future).expect("イベントループの開始後に呼ばれる")
+}
+
+/// 段階に応じた文言を翻訳ファイルから引く
+fn status_text(app: &AppWindow, status: &Status) -> SharedString {
+    let m = app.global::<Messages>();
+    match status {
+        Status::ToolsChecking => m.invoke_status_tools_checking(),
+        Status::ToolsDownloading { name } => m.invoke_status_tools_downloading(name.into()),
+        Status::FetchingInfo => m.invoke_status_job_fetching_info(),
+        Status::Downloading => m.invoke_status_job_downloading(),
+        Status::Analyzing => m.invoke_status_job_analyzing(),
+        Status::MeasuringLoudness => m.invoke_status_job_measuring_loudness(),
+        Status::Muxing => m.invoke_status_job_muxing(),
+    }
 }

@@ -69,3 +69,38 @@ msgstr "{0}　・　クリックで再生／ドラッグでエクスプローラ
 
 msgid "done.new-job"
 msgstr "新しく作る"
+
+# ---- 準備中・作成中の段階（Rust 側から Messages 経由で使う） ----
+msgid "status.tools.checking"
+msgstr "外部ツールを確認中…"
+
+# {0}: ツール名（yt-dlp / ffmpeg / deno）
+msgid "status.tools.downloading {0}"
+msgstr "{0}をダウンロード中…"
+
+msgid "status.job.starting"
+msgstr "開始しています…"
+
+msgid "status.job.fetching-info"
+msgstr "動画の情報を取得中…"
+
+msgid "status.job.downloading"
+msgstr "映像をダウンロード中…"
+
+msgid "status.job.analyzing"
+msgstr "映像と音源を解析中…"
+
+msgid "status.job.measuring-loudness"
+msgstr "音量を測定中…"
+
+msgid "status.job.muxing"
+msgstr "映像と音源を結合中…"
+
+# ---- 入力画面（Rust 側から Messages 経由で使う） ----
+msgid "input.video.failed"
+msgstr "動画の情報を取得できませんでした"
+
+# ---- 通知（トースト） ----
+# {0}: 確認できなかった理由
+msgid "toast.tools.check-failed {0}"
+msgstr "外部ツールの更新を確認できませんでした（配置済みの版で続行します）: {0}"

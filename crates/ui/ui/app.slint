@@ -1,8 +1,9 @@
 import { Theme } from "theme.slint";
 import { WindowButton, NextArrow, Toast } from "widgets.slint";
 import { PreparingScreen, InputScreen, CreatingScreen, DoneScreen } from "screens.slint";
+import { Messages } from "messages.slint";
 
-export { Theme }
+export { Theme, Messages }
 
 // ウィンドウ端のサイズ変更領域。direction は実装側の ResizeDirection に対応
 component ResizeEdge inherits TouchArea {

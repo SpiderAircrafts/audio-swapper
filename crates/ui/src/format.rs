@@ -1,6 +1,7 @@
 //! 画面に表示する文字列の組み立て。
 //!
-//! デスクトップ版の画面の表記に合わせ、英数字と日本語の間に空白を入れない。
+//! 日本語の文言は翻訳ファイル（translations/）に置き、ここでは数値の書式と、
+//! どの文言を出すか（段階の種類）だけを決める。
 
 use audio_swapper_service::{AudioPreview, JobEvent, ToolsEvent, VideoPreview};
 
@@ -58,24 +59,36 @@ pub fn audio_meta(audio: &AudioPreview) -> String {
     [duration(audio.duration_secs), size(audio.size_bytes)].join(SEPARATOR)
 }
 
-/// 作成中画面に表示する段階の文言。段階を表さない通知（警告など）では `None`
-pub fn job_status(event: &JobEvent) -> Option<String> {
-    let text = match event {
-        JobEvent::FetchingInfo => "動画の情報を取得中…",
-        JobEvent::Downloading { .. } => "映像をダウンロード中…",
-        JobEvent::Analyzing => "映像と音源を解析中…",
-        JobEvent::MeasuringLoudness => "音量を測定中…",
-        JobEvent::Muxing { .. } => "映像と音源を結合中…",
-        JobEvent::VideoSelected(_) | JobEvent::Warning(_) => return None,
-    };
-    Some(text.to_string())
+/// 準備中・作成中の画面に表示する段階。文言そのものは翻訳ファイルに置き、
+/// 画面側（`Messages`）で段階に応じた文言を引く
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Status {
+    ToolsChecking,
+    ToolsDownloading { name: String },
+    FetchingInfo,
+    Downloading,
+    Analyzing,
+    MeasuringLoudness,
+    Muxing,
 }
 
-/// 準備中画面に表示する段階の文言。段階を表さない通知では `None`
-pub fn tools_status(event: &ToolsEvent) -> Option<String> {
+/// 作成中の通知が示す段階。段階を表さない通知（警告など）では `None`
+pub fn job_status(event: &JobEvent) -> Option<Status> {
     match event {
-        ToolsEvent::Checking => Some("外部ツールを確認中…".to_string()),
-        ToolsEvent::Downloading { name } => Some(format!("{name}をダウンロード中…")),
+        JobEvent::FetchingInfo => Some(Status::FetchingInfo),
+        JobEvent::Downloading { .. } => Some(Status::Downloading),
+        JobEvent::Analyzing => Some(Status::Analyzing),
+        JobEvent::MeasuringLoudness => Some(Status::MeasuringLoudness),
+        JobEvent::Muxing { .. } => Some(Status::Muxing),
+        JobEvent::VideoSelected(_) | JobEvent::Warning(_) => None,
+    }
+}
+
+/// 準備中の通知が示す段階。段階を表さない通知では `None`
+pub fn tools_status(event: &ToolsEvent) -> Option<Status> {
+    match event {
+        ToolsEvent::Checking => Some(Status::ToolsChecking),
+        ToolsEvent::Downloading { name } => Some(Status::ToolsDownloading { name: name.clone() }),
         ToolsEvent::Planned { .. } | ToolsEvent::Progress { .. } => None,
     }
 }
@@ -145,34 +158,31 @@ mod tests {
     }
 
     #[test]
-    fn 作成中の段階を表す文言() {
+    fn 作成中の通知から段階を求める() {
+        // 文言そのものは翻訳ファイルに置くため、ここでは段階の種類だけを決める
         assert_eq!(
-            job_status(&JobEvent::FetchingInfo).as_deref(),
-            Some("動画の情報を取得中…")
+            job_status(&JobEvent::FetchingInfo),
+            Some(Status::FetchingInfo)
         );
         assert_eq!(
             job_status(&JobEvent::Downloading {
                 fraction: Some(0.3)
-            })
-            .as_deref(),
-            Some("映像をダウンロード中…")
+            }),
+            Some(Status::Downloading)
+        );
+        assert_eq!(job_status(&JobEvent::Analyzing), Some(Status::Analyzing));
+        assert_eq!(
+            job_status(&JobEvent::MeasuringLoudness),
+            Some(Status::MeasuringLoudness)
         );
         assert_eq!(
-            job_status(&JobEvent::Analyzing).as_deref(),
-            Some("映像と音源を解析中…")
-        );
-        assert_eq!(
-            job_status(&JobEvent::MeasuringLoudness).as_deref(),
-            Some("音量を測定中…")
-        );
-        assert_eq!(
-            job_status(&JobEvent::Muxing { fraction: 0.5 }).as_deref(),
-            Some("映像と音源を結合中…")
+            job_status(&JobEvent::Muxing { fraction: 0.5 }),
+            Some(Status::Muxing)
         );
     }
 
     #[test]
-    fn 段階以外の通知では文言を変えない() {
+    fn 段階以外の通知では段階を変えない() {
         assert_eq!(
             job_status(&JobEvent::Warning(
                 audio_swapper_service::JobWarning::MuxedFallback
@@ -182,17 +192,18 @@ mod tests {
     }
 
     #[test]
-    fn 準備中の段階を表す文言は英数字と日本語の間に空白を入れない() {
+    fn 準備中の通知から段階を求める() {
         assert_eq!(
-            tools_status(&ToolsEvent::Checking).as_deref(),
-            Some("外部ツールを確認中…")
+            tools_status(&ToolsEvent::Checking),
+            Some(Status::ToolsChecking)
         );
         assert_eq!(
             tools_status(&ToolsEvent::Downloading {
                 name: "ffmpeg".into()
+            }),
+            Some(Status::ToolsDownloading {
+                name: "ffmpeg".into()
             })
-            .as_deref(),
-            Some("ffmpegをダウンロード中…")
         );
     }
 }

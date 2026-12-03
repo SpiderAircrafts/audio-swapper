@@ -1,0 +1,21 @@
+// Rust 側で組み立てる文言を、翻訳ファイル（translations/）から引くための関数。
+// Slint の翻訳は Rust から直接呼べないため、ここを経由する。
+// 値を差し込む文言は、キーの末尾に {0} {1} … を付ける
+
+export global Messages {
+    // ---- 準備中・作成中の段階 ----
+    public pure function status-tools-checking() -> string { return @tr("status.tools.checking"); }
+    public pure function status-tools-downloading(name: string) -> string { return @tr("status.tools.downloading {0}", name); }
+    public pure function status-job-starting() -> string { return @tr("status.job.starting"); }
+    public pure function status-job-fetching-info() -> string { return @tr("status.job.fetching-info"); }
+    public pure function status-job-downloading() -> string { return @tr("status.job.downloading"); }
+    public pure function status-job-analyzing() -> string { return @tr("status.job.analyzing"); }
+    public pure function status-job-measuring-loudness() -> string { return @tr("status.job.measuring-loudness"); }
+    public pure function status-job-muxing() -> string { return @tr("status.job.muxing"); }
+
+    // ---- 入力画面 ----
+    public pure function video-failed-title() -> string { return @tr("input.video.failed"); }
+
+    // ---- 通知（トースト） ----
+    public pure function toast-tools-check-failed(reason: string) -> string { return @tr("toast.tools.check-failed {0}", reason); }
+}
