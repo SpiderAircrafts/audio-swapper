@@ -7,11 +7,24 @@ license.workspace = true
 repository.workspace = true
 publish.workspace = true
 
+# 本体の実行ファイル名は audio-swapper（CLI は audio-swapper-cli）
+[[bin]]
+name = "audio-swapper"
+path = "src/main.rs"
+
+[[bin]]
+name = "audio-swapper-preview"
+path = "src/bin/preview.rs"
+
 [dependencies]
 audio-swapper-core.workspace = true
 audio-swapper-service.workspace = true
+audio-swapper-ui.workspace = true
+slint = { workspace = true, features = ["unstable-winit-031"] }
+arboard.workspace = true
+rfd.workspace = true
 chrono.workspace = true
-tokio = { workspace = true, features = ["rt-multi-thread", "sync"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
