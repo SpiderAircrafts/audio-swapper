@@ -16,6 +16,7 @@ use crate::loudness::{Loudness, build_measure_args, parse_loudnorm_output};
 use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
+use crate::thumbnail::thumbnail_args;
 use crate::ytdlp::{VideoInfo, download_args, find_downloaded_file, info_args, parse_video_info};
 
 /// 外部バイナリの実行窓口。
@@ -76,6 +77,22 @@ impl Runner {
         args.extend(build_measure_args(audio, video_duration_secs));
         let output = self.run(Tool::Ffmpeg, args).await?;
         Ok(parse_loudnorm_output(&output.stderr)?)
+    }
+
+    /// `video` の `at_secs` 秒の1コマをサムネイル画像として `dest` へ書き出す。
+    pub async fn extract_thumbnail(
+        &self,
+        video: &Path,
+        at_secs: f64,
+        dest: &Path,
+    ) -> Result<(), Error> {
+        let mut args: Vec<OsString> = ["-hide_banner", "-nostdin", "-v", "error", "-y"]
+            .into_iter()
+            .map(OsString::from)
+            .collect();
+        args.extend(thumbnail_args(video, at_secs, dest));
+        self.run(Tool::Ffmpeg, args).await?;
+        Ok(())
     }
 
     /// 映像と音声を結合する。進捗はブロックごとに `on_progress` へ通知する。

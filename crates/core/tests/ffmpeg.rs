@@ -231,3 +231,30 @@ async fn ダウンロード済み映像と音声から解析_測定_結合まで
     let measured = runner.measure_loudness(&output, 2.0).await.unwrap();
     assert!(measured.true_peak_dbtp <= -1.0, "{measured:?}");
 }
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで動画のサムネイル画像を書き出せる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let video = hdr_video(&tools, dir.path());
+    let dest = dir.path().join("thumb.png");
+    let runner = Runner::new(tools.clone());
+
+    runner.extract_thumbnail(&video, 1.0, &dest).await.unwrap();
+
+    // 静止画は尺を持たず probe_video では読めないため、幅だけを ffprobe で確かめる
+    let output = Command::new(tools.path(Tool::Ffprobe))
+        .args([
+            "-v",
+            "error",
+            "-show_entries",
+            "stream=width",
+            "-of",
+            "csv=p=0",
+        ])
+        .arg(&dest)
+        .output()
+        .unwrap();
+    assert_eq!(String::from_utf8(output.stdout).unwrap().trim(), "640");
+}
