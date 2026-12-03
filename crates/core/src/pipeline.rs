@@ -3,6 +3,7 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::align::features::{self, FEATURE_SAMPLE_RATE};
 use crate::align::{COARSE_SAMPLE_RATE, Segment, estimate_lag, pick_segment, refine_lag};
 use crate::error::Error;
 use crate::loudness::normalization_gain_db;
@@ -163,13 +164,79 @@ pub async fn mux_local(
 /// 標本単位で詰める区間の長さ（秒）
 const REFINE_WINDOW_SECS: u32 = 4;
 
+/// 特徴（音の出だし・和音の流れ）で比べるとき、まず先頭からこの長さだけを使う。
+/// はっきりしなければ全体で比べ直す（冒頭に曲が無い動画や、際立ちの弱い曲のため）
+const FEATURE_HEAD_SECS: f64 = 30.0;
+
+/// 推定した、音源をずらす量。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OffsetEstimate {
+    /// 出力の 48kHz での標本数。正で音源を遅らせ、負で早める
+    pub samples: i64,
+    /// 一致する位置が十分に際立っていたか。際立たない場合も候補の位置を返し、
+    /// 画面で「自信が低い」と知らせる
+    pub confident: bool,
+}
+
 /// 元動画の音声 `reference` に音源 `target` を重ねるには、音源を何標本（出力の 48kHz）
-/// 遅らせればよいかを推定する（負なら早める）。
+/// 遅らせればよいかを推定する。
 ///
-/// 全体を低いサンプルレートで比べて大まかな位置を求め、一致する位置が際立たなければ
-/// （別の曲・別の演奏など）`None` を返す。際立てば、その周辺の短い区間だけを 48kHz で
-/// 比べて標本単位まで詰める
+/// 1. 波形で比べる。同じ録音でキーが同じなら、標本単位で求まる
+/// 2. 1 で決めきれなければ（キー違い・カバーなど）、音の出だしと和音の流れで比べる。
+///    まず先頭の 30 秒で比べ、はっきりしなければ全体で比べ直す。精度は 1〜2ms 程度
+///
+/// どちらの音声も無音などで手がかりが無ければ `None`
 pub async fn estimate_offset(
+    runner: &Runner,
+    reference: &Path,
+    target: &Path,
+) -> Result<Option<OffsetEstimate>, Error> {
+    if let Some(samples) = estimate_by_waveform(runner, reference, target).await? {
+        return Ok(Some(OffsetEstimate {
+            samples,
+            confident: true,
+        }));
+    }
+    let head = estimate_by_features(runner, reference, target, Some(FEATURE_HEAD_SECS)).await?;
+    if head.is_some_and(|e| e.confident) {
+        return Ok(head);
+    }
+    let whole = estimate_by_features(runner, reference, target, None).await?;
+    Ok(whole.or(head))
+}
+
+/// 音の出だしと和音の流れで比べる。`limit` 秒を指定すると、どちらも先頭からその長さだけを使う
+async fn estimate_by_features(
+    runner: &Runner,
+    reference: &Path,
+    target: &Path,
+    limit: Option<f64>,
+) -> Result<Option<OffsetEstimate>, Error> {
+    let decode = async |audio: &Path| match limit {
+        Some(secs) => {
+            runner
+                .decode_mono_head(audio, FEATURE_SAMPLE_RATE, secs)
+                .await
+        }
+        None => runner.decode_mono(audio, FEATURE_SAMPLE_RATE).await,
+    };
+    let reference = features::extract(&decode(reference).await?);
+    let target = features::extract(&decode(target).await?);
+    let Some(alignment) = features::estimate(&reference, &target) else {
+        return Ok(None);
+    };
+    let samples_per_frame =
+        (features::HOP as u32 * RECOMMENDED_SAMPLE_RATE / FEATURE_SAMPLE_RATE) as f32;
+    Ok(Some(OffsetEstimate {
+        samples: (alignment.lag_frames * samples_per_frame).round() as i64,
+        confident: alignment.prominence >= features::CONFIDENT_PROMINENCE,
+    }))
+}
+
+/// 波形で比べる（同じ録音でキーが同じ場合）。全体を低いサンプルレートで比べて大まかな
+/// 位置を求め、一致する位置が際立たなければ `None` を返す。際立てば、その周辺の短い
+/// 区間だけを 48kHz で比べて標本単位まで詰める
+async fn estimate_by_waveform(
     runner: &Runner,
     reference: &Path,
     target: &Path,

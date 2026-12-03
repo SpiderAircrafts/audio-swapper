@@ -7,9 +7,13 @@
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
+mod song;
+
 use audio_swapper_core::binary::{Tool, Toolset, default_bin_dir};
 use audio_swapper_core::muxer::{MuxOptions, MuxPaths, plan_output};
-use audio_swapper_core::pipeline::{Event, Warning, estimate_offset, load_waveform, mux_local};
+use audio_swapper_core::pipeline::{
+    Event, OffsetEstimate, Warning, estimate_offset, load_waveform, mux_local,
+};
 use audio_swapper_core::probe::AudioWarning;
 use audio_swapper_core::runner::Runner;
 
@@ -434,13 +438,20 @@ async fn 実際のffmpegで同じ録音の別ミックスのズレを標本単�
     // 音源の冒頭に 2000 標本の無音がある → 2000 標本早めれば重なる
     let padded = remixed_wav(&tools, dir.path(), 7, "adelay=delays=2000S:all=1", 48_000);
 
+    // 同じ録音どうしは波形で比べるため、標本単位で求まり、自信もある
+    let confident = |samples| {
+        Some(OffsetEstimate {
+            samples,
+            confident: true,
+        })
+    };
     assert_eq!(
         estimate_offset(&runner, &original, &trimmed).await.unwrap(),
-        Some(1234)
+        confident(1234)
     );
     assert_eq!(
         estimate_offset(&runner, &original, &padded).await.unwrap(),
-        Some(-2000)
+        confident(-2000)
     );
 }
 
@@ -459,30 +470,62 @@ async fn 実際のffmpegで44_1khzの音源も出力の標本単位でズレを�
         44_100,
     );
 
-    let offset = estimate_offset(&runner, &original, &trimmed)
+    let estimate = estimate_offset(&runner, &original, &trimmed)
         .await
         .unwrap()
         .unwrap();
 
     // 44.1kHz へ変換した時点で標本の位置は丸められるため、1標本の誤差は許す
-    assert!((1233..=1235).contains(&offset), "{offset}");
+    assert!((1233..=1235).contains(&estimate.samples), "{estimate:?}");
+    assert!(estimate.confident);
 }
 
 #[tokio::test]
 #[ignore = "実際の ffmpeg を使うため明示実行のみ"]
-async fn 実際のffmpegで別の音声どうしならズレを提案しない() {
+async fn 実際のffmpegで別の音声どうしなら自信を持って提案しない() {
     let tools = tools();
     let dir = tempfile::tempdir().unwrap();
     let original = original_opus(&tools, dir.path(), 7);
     let unrelated = remixed_wav(&tools, dir.path(), 8, "anull", 48_000);
     let runner = Runner::new(tools.clone());
 
-    assert_eq!(
-        estimate_offset(&runner, &original, &unrelated)
-            .await
-            .unwrap(),
-        None
+    let estimate = estimate_offset(&runner, &original, &unrelated)
+        .await
+        .unwrap();
+
+    // 候補の位置を返す場合も、自信が低いと知らせる
+    assert!(estimate.is_none_or(|e| !e.confident), "{estimate:?}");
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegでキーを変えた音源も音の出だしと和音の流れで位置を推定できる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let samples = song::render(1);
+    let opus = ["-c:a", "libopus", "-b:a", "160k"];
+    let wav = ["-c:a", "pcm_s24le"];
+    let original = song::write(
+        &tools,
+        &samples,
+        "anull",
+        &opus,
+        &dir.path().join("orig.webm"),
     );
+    // 同じ録音のキーだけを +3 半音にし、冒頭を 1.5 秒切る → 72000 標本遅らせれば重なる
+    let up3 = 2f32.powf(3.0 / 12.0);
+    let filter = format!("rubberband=pitch={up3},atrim=start=1.5,asetpts=PTS-STARTPTS");
+    let shifted = song::write(&tools, &samples, &filter, &wav, &dir.path().join("up3.wav"));
+    let runner = Runner::new(tools.clone());
+
+    let estimate = estimate_offset(&runner, &original, &shifted)
+        .await
+        .unwrap()
+        .unwrap();
+
+    // キーを変えると波形が一致しないため標本単位にはならない。キーを変える処理自体の
+    // 遅れ（数 ms）もあるため、10ms（480 標本）までの誤差は許す
+    assert!((estimate.samples - 72_000).abs() <= 480, "{estimate:?}");
 }
 
 #[tokio::test]

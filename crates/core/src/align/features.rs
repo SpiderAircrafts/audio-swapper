@@ -238,7 +238,8 @@ pub fn extract(samples: &[f32]) -> Features {
             increase += (level - previous[bin]).max(0.0);
             previous[bin] = level;
         }
-        flux.push(increase);
+        // 先頭の区間は比べる前の区間が無く、先頭から鳴っているだけで大きな出だしに見えるため数えない
+        flux.push(if frame == 0 { 0.0 } else { increase });
         chroma.push(tonal_chroma(&magnitudes, &classes));
         energy.push(magnitudes.iter().map(|m| m * m).sum::<f32>());
     }
@@ -350,6 +351,25 @@ mod tests {
         // 2つのクリックの間隔（0.8 秒 = 80 区間）だけ離れたところに山がある
         assert_eq!(peaks.len(), 2);
         assert!((79..=81).contains(&(peaks[1] - peaks[0])), "{peaks:?}");
+    }
+
+    #[test]
+    fn ファイルの先頭から鳴っている音は音の出だしとして数えない() {
+        // 曲の途中から切り出した音声のように先頭から鳴っていると、先頭の区間だけ前の区間が
+        // 無いため大きな出だしに見える。元動画と音源の両方の先頭に山が立ち、別の音声どうしでも
+        // 先頭どうしがそろう位置で一致してしまう
+        let mut state = 3u32;
+        let noise: Vec<f32> = (0..RATE * 2)
+            .map(|_| {
+                state = state.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+                (state >> 8) as f32 / (1u32 << 24) as f32 * 2.0 - 1.0
+            })
+            .collect();
+
+        let features = extract(&noise);
+
+        let max = features.onset.iter().copied().fold(0.0f32, f32::max);
+        assert!(features.onset[0] < max * 0.5, "{:?}", &features.onset[..5]);
     }
 
     #[test]
