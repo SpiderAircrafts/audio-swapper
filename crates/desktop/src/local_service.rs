@@ -148,6 +148,7 @@ impl MuxerService for LocalService {
                 let mux_options = MuxOptions {
                     upscale: options.upscale,
                     normalize: options.normalize,
+                    ..Default::default()
                 };
                 let runner = Runner::new(tools);
                 let cached = last_info

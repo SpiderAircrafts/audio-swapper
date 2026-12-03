@@ -59,6 +59,8 @@ async fn run(args: &Args) -> Result<PathBuf, Box<dyn std::error::Error>> {
     let options = MuxOptions {
         upscale: args.upscale,
         normalize: !args.no_normalize,
+        // CLI では音源をずらす指定を受け付けない（位置合わせはデスクトップ版の画面で行う）
+        ..Default::default()
     };
     let bar = ProgressBar::new_spinner();
     bar.enable_steady_tick(Duration::from_millis(100));

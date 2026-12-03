@@ -3,7 +3,7 @@
 use std::ffi::OsString;
 use std::path::PathBuf;
 
-use crate::probe::SourceVideo;
+use crate::probe::{RECOMMENDED_SAMPLE_RATE, SourceVideo};
 
 /// 利用者が指定する結合オプション。
 #[derive(Debug, Clone, PartialEq)]
@@ -13,6 +13,8 @@ pub struct MuxOptions {
     /// YouTube の再生音量に合わせて音声を下げるか（既定: する）。
     /// 下げ幅は [`crate::loudness::normalization_gain_db`] で求める
     pub normalize: bool,
+    /// 音源をずらす量（出力の 48kHz での標本数）。正で音源を遅らせ、負で早める（既定: 0）
+    pub audio_offset_samples: i64,
 }
 
 impl Default for MuxOptions {
@@ -20,6 +22,7 @@ impl Default for MuxOptions {
         Self {
             upscale: false,
             normalize: true,
+            audio_offset_samples: 0,
         }
     }
 }
@@ -75,6 +78,8 @@ pub struct OutputPlan {
     pub duration_secs: f64,
     /// 音声に掛けるゲイン（dB）。ラウドネス測定後に呼び出し側が設定する
     pub audio_gain_db: f64,
+    /// 音源をずらす量（出力の 48kHz での標本数）
+    pub audio_offset_samples: i64,
 }
 
 impl OutputPlan {
@@ -116,7 +121,20 @@ pub fn plan_output(source: &SourceVideo, options: &MuxOptions) -> OutputPlan {
         video,
         duration_secs: source.duration_secs,
         audio_gain_db: 0.0,
+        audio_offset_samples: options.audio_offset_samples,
     }
+}
+
+/// 音源をずらすフィルタ。ずらす量は出力の標本数で持つため、先に出力の
+/// サンプルレートへ変換してから標本単位でずらす（ずらさなければ何もしない）
+pub(crate) fn audio_shift_filters(offset_samples: i64) -> Vec<String> {
+    if offset_samples == 0 {
+        return Vec::new();
+    }
+    vec![
+        format!("aresample={RECOMMENDED_SAMPLE_RATE}"),
+        format!("adelay=delays={offset_samples}S:all=1"),
+    ]
 }
 
 /// 結合に使うファイルのパス。
@@ -178,6 +196,7 @@ pub fn build_ffmpeg_args(paths: &MuxPaths, plan: &OutputPlan) -> Vec<OsString> {
         // 浮動小数点 PCM の 0dBFS 超えを、整数 PCM 化や無音補完より前に解消するため先頭に置く
         audio_filters.push(format!("volume={:.2}dB", plan.audio_gain_db));
     }
+    audio_filters.extend(audio_shift_filters(plan.audio_offset_samples));
     audio_filters.push(format!("atrim=end={d},apad=whole_dur={d}"));
     push(&["-af", &audio_filters.join(",")]);
     args.push(paths.output.clone().into());
@@ -383,6 +402,34 @@ mod tests {
         assert!(contains_seq(
             &args,
             &["-af", "volume=-4.25dB,atrim=end=10,apad=whole_dur=10"]
+        ));
+    }
+
+    fn with_offset(samples: i64) -> MuxOptions {
+        MuxOptions {
+            audio_offset_samples: samples,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn 音源をずらす量は既定で0() {
+        assert_eq!(MuxOptions::default().audio_offset_samples, 0);
+    }
+
+    #[test]
+    fn 音源を遅らせる量があれば48khzにしてからその標本数の無音を先頭に足す() {
+        // ずらす量は出力（48kHz）の標本数で持つため、先に 48kHz へ変換してから標本単位でずらす
+        let plan = plan_output(&source(2560, 1440, 8), &with_offset(60_000));
+
+        let args = args_of(&plan);
+
+        assert!(contains_seq(
+            &args,
+            &[
+                "-af",
+                "aresample=48000,adelay=delays=60000S:all=1,atrim=end=10,apad=whole_dur=10"
+            ]
         ));
     }
 }
