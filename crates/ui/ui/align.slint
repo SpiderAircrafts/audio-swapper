@@ -8,18 +8,20 @@ global Rate {
     out property <float> samples-per-sec: 48000;
 }
 
-// 波形を置く帯（元動画・音源）。目印のハンドルより左は斜線にする。
+// 波形を置く帯（元動画・音源）。目印のハンドルより左は、波形の上から半透明の斜線で覆う。
 // 波形は帯の外（動画の範囲の外）にもはみ出して描けるよう、帯では切り取らない
 component Lane inherits Rectangle {
     in property <string> label;
-    in property <length> hatch-width;
+    in property <length> shade-width;
     border-radius: 8px;
     background: Theme.surface;
+    @children
     Rectangle {
         x: 0;
-        width: min(root.hatch-width, root.width);
+        width: clamp(root.shade-width, 0, root.width);
         border-top-left-radius: 8px;
         border-bottom-left-radius: 8px;
+        background: Theme.align-before-handle;
         clip: true;
         Image {
             x: 0;
@@ -30,7 +32,6 @@ component Lane inherits Rectangle {
             vertical-tiling: repeat;
         }
     }
-    @children
     // 波形に重なっても読めるよう、名前には下敷きを付ける
     Rectangle {
         x: 6px;
@@ -85,7 +86,8 @@ export component AlignScreen inherits ScreenCard {
     property <length> ruler-height: 20px;
     property <length> bottom-row-y: root.height - Theme.bottom-area - root.row-height - 4px;
     property <length> lanes-height: root.bottom-row-y - 14px - root.ruler-y - root.ruler-height;
-    property <length> lane-gap: 10px;
+    // 上下の帯の間。目印のハンドルのつまみをここに置く
+    property <length> lane-gap: 28px;
     property <length> lane-height: (root.lanes-height - root.lane-gap) / 2;
 
     // 目盛りの間隔（秒）。ラベルどうしが詰まらないよう、80px 以上空く最小の間隔にする
@@ -170,7 +172,7 @@ export component AlignScreen inherits ScreenCard {
             width: root.track-width;
             height: root.lane-height;
             label: @tr("align.reference.label");
-            hatch-width: root.handle-x;
+            shade-width: root.handle-x;
             if root.reference-state == 1: Wave {
                 x: 0;
                 y: 8px;
@@ -199,7 +201,7 @@ export component AlignScreen inherits ScreenCard {
             width: root.track-width;
             height: root.lane-height;
             label: @tr("align.audio.label");
-            hatch-width: root.handle-x;
+            shade-width: root.handle-x;
             Wave {
                 x: root.offset / Rate.samples-per-sec * root.px-per-sec;
                 y: (root.lane-height - self.height) / 2;
@@ -217,14 +219,14 @@ export component AlignScreen inherits ScreenCard {
             y: root.ruler-height;
             width: Theme.side-padding;
             height: root.lanes-height;
-            background: Theme.window-bg.with-alpha(0.7);
+            background: Theme.align-outside;
         }
         Rectangle {
             x: root.track-width;
             y: root.ruler-height;
             width: Theme.side-padding;
             height: root.lanes-height;
-            background: Theme.window-bg.with-alpha(0.7);
+            background: Theme.align-outside;
         }
 
         // 音源を左右にドラッグしてずらす（画面の左右の余白でもつかめる）
@@ -245,21 +247,30 @@ export component AlignScreen inherits ScreenCard {
             }
         }
 
-        // 目印の縦ハンドル（自由に動かせる。出力には影響しない）
+        // 目印の縦ハンドル（自由に動かせる。出力には影響しない）。
+        // つまみは上下の帯の間（中央）に置く
         Rectangle {
             x: root.handle-x - 1px;
             y: 0;
             width: 2px;
             height: timeline.height;
-            background: Theme.text.with-alpha(0.8);
+            background: Theme.align-handle;
         }
         Rectangle {
-            x: root.handle-x - 6px;
-            y: 3px;
-            width: 12px;
-            height: 14px;
-            border-radius: 3px;
-            background: Theme.text;
+            x: root.handle-x - 7px;
+            y: root.ruler-height + root.lane-height + (root.lane-gap - self.height) / 2;
+            width: 14px;
+            height: 26px;
+            border-radius: 4px;
+            background: Theme.align-handle;
+            // つかめることを示す横線
+            for row in 3: Rectangle {
+                x: 4px;
+                y: 8px + row * 4px;
+                width: 6px;
+                height: 1px;
+                background: Theme.align-handle-grip;
+            }
         }
         TouchArea {
             x: root.handle-x - 8px;
