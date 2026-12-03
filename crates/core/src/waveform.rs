@@ -23,6 +23,14 @@ pub fn decode_args(audio: &Path, sample_rate: u32) -> Vec<OsString> {
     args
 }
 
+/// [`decode_args`] と同じく復号するが、先頭から `secs` 秒だけを読む。
+pub fn decode_head_args(audio: &Path, sample_rate: u32, secs: f64) -> Vec<OsString> {
+    let mut args = decode_args(audio, sample_rate);
+    // 読む長さは入力側で指定する（入力の前に置く）
+    args.splice(2..2, ["-t".into(), secs.to_string().into()]);
+    args
+}
+
 /// 音声のうち `range`（`sample_rate` での標本番号）の範囲だけを、モノラル・`sample_rate` の
 /// 32bit 浮動小数点で標準出力へ復号する ffmpeg の引数。
 ///
@@ -125,6 +133,25 @@ mod tests {
             "-i", "a.wav",
             "-map", "0:a:0", "-ac", "1",
             "-af", "aresample=48000,atrim=start_sample=96000:end_sample=288000",
+            "-f", "f32le", "-",
+        ];
+        assert_eq!(args, expected);
+    }
+
+    #[test]
+    fn 先頭から指定の秒数だけを復号する() {
+        // 読む長さは入力側で指定し、それより後ろは読み込まない（速さのため）
+        let args: Vec<String> = decode_head_args(Path::new("a.webm"), 12_000, 30.0)
+            .iter()
+            .map(|a| a.to_string_lossy().into_owned())
+            .collect();
+
+        #[rustfmt::skip]
+        let expected = [
+            "-v", "error",
+            "-t", "30",
+            "-i", "a.webm",
+            "-map", "0:a:0", "-ac", "1", "-ar", "12000",
             "-f", "f32le", "-",
         ];
         assert_eq!(args, expected);
