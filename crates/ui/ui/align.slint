@@ -65,6 +65,8 @@ export component AlignScreen inherits ScreenCard {
     // 音源をずらす量（48kHz の標本数）。正で音源を遅らせる（右へ動かす）
     in-out property <int> offset;
     in-out property <bool> normalize;
+    // ノーマライズを外せない音源（浮動小数点）か。外せないときはチェックを薄く表示する
+    in property <bool> normalize-locked;
     // ノーマライズしたときの音量の倍率（1 以下）。音源の波形の高さに反映する
     in property <float> normalized-gain: 1;
     // 自動で合わせる: 0=待機 1=推定中 2=合わせられなかった 3=自信が低い。
@@ -330,6 +332,7 @@ export component AlignScreen inherits ScreenCard {
             horizontal-stretch: 0;
             text: @tr("align.normalize");
             checked <=> root.normalize;
+            enabled: !root.normalize-locked;
         }
     }
 }

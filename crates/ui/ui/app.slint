@@ -57,6 +57,7 @@ export component AppWindow inherits Window {
     in property <float> audio-duration;
     in-out property <int> align-offset;
     in-out property <bool> normalize: true;
+    in property <bool> normalize-locked;
     in property <float> normalized-gain: 1;
     in-out property <int> auto-state;
     in-out property <float> handle-ratio: 0.1;
@@ -150,6 +151,7 @@ export component AppWindow inherits Window {
         audio-duration-secs: root.audio-duration;
         offset <=> root.align-offset;
         normalize <=> root.normalize;
+        normalize-locked: root.normalize-locked;
         normalized-gain: root.normalized-gain;
         auto-state <=> root.auto-state;
         handle-ratio <=> root.handle-ratio;

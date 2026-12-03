@@ -163,8 +163,11 @@ impl MuxerService for FakeService {
                         .unwrap_or_default(),
                     duration_secs: 40.0,
                     size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
-                    // 警告の表示を確認できるよう、常に1件返す
-                    warnings: vec![JobWarning::SampleRate { actual: 44100 }],
+                    // 警告の表示と、ノーマライズを外せない状態（浮動小数点の音源）を確認できるようにする
+                    warnings: vec![
+                        JobWarning::SampleRate { actual: 44100 },
+                        JobWarning::FloatSamples { normalized: true },
+                    ],
                     waveform: fake_waveform(4_000, 0),
                 })
             },

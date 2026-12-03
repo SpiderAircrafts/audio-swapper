@@ -14,8 +14,8 @@ use audio_swapper_service::{
 use slint::{ComponentHandle, JoinHandle, ModelRc, SharedString, VecModel};
 
 use crate::format::{
-    SEPARATOR, Status, audio_meta, is_toast_warning, job_status, signed_samples, size,
-    tools_status, video_meta,
+    SEPARATOR, Status, audio_meta, is_toast_warning, job_status, requires_normalize,
+    signed_samples, size, tools_status, video_meta,
 };
 use crate::progress::{JobProgress, ToolsProgress};
 use crate::waveform::{MAX_COLUMNS, columns, path_commands};
@@ -63,6 +63,8 @@ struct State {
     audio: Option<PathBuf>,
     audio_generation: u64,
     audio_waveform: Option<Waveform>,
+    /// ノーマライズを外せない音源（浮動小数点）か
+    audio_requires_normalize: bool,
     /// 位置合わせ画面を用意した動画と音源の組。組が変わったら合わせ直す
     aligned_for: Option<(String, PathBuf)>,
     /// 位置合わせ画面で実行中の処理（元動画の音声の取得・音量の測定・自動の推定）
@@ -317,6 +319,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                     app.set_audio_state(state::READY);
                     let mut s = this.state.borrow_mut();
                     s.audio = Some(path);
+                    s.audio_requires_normalize = requires_normalize(&audio);
                     s.audio_waveform = Some(audio.waveform);
                 }
                 Err(e) => {
@@ -365,7 +368,7 @@ impl<S: MuxerService + 'static> Controller<S> {
             return;
         }
 
-        let (waveform, duration) = {
+        let (waveform, duration, locked) = {
             let mut s = self.state.borrow_mut();
             // 前の組の取得・推定は結果を使わないため止める
             for task in s.align_tasks.drain(..) {
@@ -377,7 +380,7 @@ impl<S: MuxerService + 'static> Controller<S> {
                 .video_duration
                 .filter(|d| *d > 0.0)
                 .unwrap_or_else(|| waveform.duration_secs());
-            (waveform, duration)
+            (waveform, duration, s.audio_requires_normalize)
         };
         app.set_align_duration(duration as f32);
         app.set_audio_path(path_commands(&columns(&waveform.peaks, MAX_COLUMNS)).into());
@@ -385,6 +388,7 @@ impl<S: MuxerService + 'static> Controller<S> {
         app.set_align_offset(0);
         app.set_handle_ratio(INITIAL_HANDLE_RATIO);
         app.set_normalize(true);
+        app.set_normalize_locked(locked);
         app.set_normalized_gain(1.0);
         app.set_auto_state(auto::IDLE);
         app.set_reference_state(reference::LOADING);
@@ -482,7 +486,8 @@ impl<S: MuxerService + 'static> Controller<S> {
         };
         let options = JobOptions {
             upscale: app.get_upscale(),
-            normalize: app.get_normalize(),
+            // 外せない音源では、画面の状態にかかわらずノーマライズする
+            normalize: app.get_normalize() || self.state.borrow().audio_requires_normalize,
             audio_offset_samples: i64::from(app.get_align_offset()),
         };
         self.state.borrow_mut().job_offset = options.audio_offset_samples;

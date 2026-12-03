@@ -112,10 +112,13 @@ export component Wave inherits Path {
 export component CheckBox inherits Rectangle {
     in property <string> text;
     in-out property <bool> checked;
+    // 押せないときは薄く表示し、切り替えられないようにする
+    in property <bool> enabled: true;
     callback toggled(bool);
 
     height: 34px;
     min-width: row.preferred-width;
+    opacity: root.enabled ? 1 : 0.4;
     row := HorizontalLayout {
         spacing: 8px;
         VerticalLayout {
@@ -147,6 +150,7 @@ export component CheckBox inherits Rectangle {
         }
     }
     touch := TouchArea {
+        enabled: root.enabled;
         clicked => {
             root.checked = !root.checked;
             root.toggled(root.checked);
