@@ -4,8 +4,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use audio_swapper_service::MuxerService;
-use audio_swapper_ui::AppWindow;
 use audio_swapper_ui::controller::Controller;
+use audio_swapper_ui::{AppWindow, Messages};
 use slint::ComponentHandle;
 
 pub fn setup<S: MuxerService + 'static>(app: &AppWindow, controller: &Rc<Controller<S>>) {
@@ -18,16 +18,20 @@ pub fn setup<S: MuxerService + 'static>(app: &AppWindow, controller: &Rc<Control
     });
 
     let c = Rc::downgrade(controller);
+    let weak = app.as_weak();
     app.on_choose_audio(move || {
+        let Some(app) = weak.upgrade() else { return };
+        // 文言は翻訳ファイルから引く
+        let m = app.global::<Messages>();
         let file = rfd::FileDialog::new()
-            .set_title("差し替える音声ファイルを選択")
+            .set_title(m.invoke_dialog_choose_audio_title().as_str())
             .add_filter(
-                "音声ファイル",
+                m.invoke_dialog_filter_audio().as_str(),
                 &[
                     "wav", "flac", "aif", "aiff", "mp3", "m4a", "aac", "ogg", "opus",
                 ],
             )
-            .add_filter("すべてのファイル", &["*"])
+            .add_filter(m.invoke_dialog_filter_all().as_str(), &["*"])
             .pick_file();
         if let (Some(c), Some(file)) = (c.upgrade(), file) {
             c.select_audio(file);

@@ -29,4 +29,18 @@ export global Messages {
     public pure function error-output-dir(detail: string) -> string { return @tr("error.output-dir {0}", detail); }
     public pure function error-job(detail: string) -> string { return @tr("error.job {0}", detail); }
     public pure function error-crashed(detail: string) -> string { return @tr("error.crashed {0}", detail); }
+
+    // ---- 処理中の警告（処理は続行する） ----
+    public pure function warning-muxed-fallback() -> string { return @tr("warning.muxed-fallback"); }
+    public pure function warning-lossy-audio(codec: string) -> string { return @tr("warning.lossy-audio {0}", codec); }
+    public pure function warning-sample-rate(actual: string) -> string { return @tr("warning.sample-rate {0}", actual); }
+    public pure function warning-bit-depth(actual: string) -> string { return @tr("warning.bit-depth {0}", actual); }
+    public pure function warning-float-samples(normalized: bool) -> string {
+        return normalized ? @tr("warning.float-samples.normalized") : @tr("warning.float-samples.not-normalized");
+    }
+
+    // ---- ファイル選択画面 ----
+    public pure function dialog-choose-audio-title() -> string { return @tr("dialog.choose-audio.title"); }
+    public pure function dialog-filter-audio() -> string { return @tr("dialog.filter.audio"); }
+    public pure function dialog-filter-all() -> string { return @tr("dialog.filter.all"); }
 }

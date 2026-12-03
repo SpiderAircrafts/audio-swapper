@@ -133,3 +133,35 @@ msgstr "作成に失敗しました: {0}"
 
 msgid "error.crashed {0}"
 msgstr "処理が異常終了しました: {0}"
+
+# ---- 処理中の警告（Rust 側から Messages 経由で使う。処理は続行する） ----
+msgid "warning.muxed-fallback"
+msgstr "映像のみのストリームが無いため、映像・音声一体型のストリーム（低画質の可能性）を使います"
+
+# {0}: 音声のコーデック名
+msgid "warning.lossy-audio {0}"
+msgstr "音声が非可逆圧縮（{0}）です。失われた音質は変換しても戻りません"
+
+# {0}: サンプルレート（Hz）
+msgid "warning.sample-rate {0}"
+msgstr "音声のサンプルレートが{0}Hzです。48kHzへ変換します"
+
+# {0}: ビット深度
+msgid "warning.bit-depth {0}"
+msgstr "音声が{0}bitです。24bitへ変換しますが、失われた階調は戻りません"
+
+msgid "warning.float-samples.normalized"
+msgstr "音声が浮動小数点PCMです。0dBFSを超える部分はノーマライズで音割れを防ぎます"
+
+msgid "warning.float-samples.not-normalized"
+msgstr "音声が浮動小数点PCMです。0dBFSを超える部分は24bit変換で音割れする恐れがあります"
+
+# ---- ファイル選択画面（デスクトップ版） ----
+msgid "dialog.choose-audio.title"
+msgstr "差し替える音声ファイルを選択"
+
+msgid "dialog.filter.audio"
+msgstr "音声ファイル"
+
+msgid "dialog.filter.all"
+msgstr "すべてのファイル"
