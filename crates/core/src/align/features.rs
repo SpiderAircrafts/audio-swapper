@@ -24,6 +24,142 @@ const CHROMA_PEAK_FLOOR: f32 = 0.05;
 /// これより小さい区間（音声全体の最大に対する比）は無音とみなし、和音の流れを 0 にする
 const SILENCE_RATIO: f32 = 1e-5;
 
+/// 自信を持って提案できる際立ち（最も一致する位置が2番目の候補の何倍か）。
+/// 試作では、同じ曲（キー違い・カバー含む）は 1.74〜2.09、別の曲は 1.35〜1.36 だった。
+/// 実際の曲が1曲しか試せていないため仮の値で、試せる曲が増えたら見直す
+pub const CONFIDENT_PROMINENCE: f32 = 1.6;
+/// 2番目の候補を探す際に、最も一致する位置の近く（50ms）を除く幅（区間数）
+const PEAK_GUARD_FRAMES: i64 = 5;
+
+/// 特徴から推定したズレ。
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FeatureAlignment {
+    /// 音源を遅らせる区間数（10ms 単位。区間より細かい位置まで求める。負なら早める）
+    pub lag_frames: f32,
+    /// 最も一致する位置が、2番目の候補よりどれだけ際立っているか（倍率）
+    pub prominence: f32,
+    /// 音源が元動画より何半音高いか（-5〜+6）
+    pub transpose: i32,
+}
+
+/// 元動画の音声の特徴 `reference` に音源の特徴 `target` を重ねるには、何区間遅らせればよいかを推定する。
+///
+/// 音の出だしで細かい位置を、和音の流れ（移調 12 通りのうち最も一致するもの）でどの小節かを
+/// 決め、両方の手がかりを掛け合わせる。拍は曲どうしで似ていることが多く、音の出だしだけでは
+/// 別の曲でも一致してしまうため。どちらかの音声が空・無音なら `None`
+pub fn estimate(reference: &Features, target: &Features) -> Option<FeatureAlignment> {
+    if reference.onset.is_empty() || target.onset.is_empty() {
+        return None;
+    }
+    let onset = clue(&cross_correlation(&[(&reference.onset, &target.onset)]))?;
+
+    let column = |chroma: &[[f32; 12]], class: usize| -> Vec<f32> {
+        chroma.iter().map(|c| c[class]).collect()
+    };
+    let reference_columns: Vec<Vec<f32>> = (0..12).map(|p| column(&reference.chroma, p)).collect();
+    let target_columns: Vec<Vec<f32>> = (0..12).map(|p| column(&target.chroma, p)).collect();
+    // 音源が k 半音高ければ、元動画の音名 p と音源の音名 p + k が対応する
+    let (transpose, chroma) = (0..12)
+        .map(|k| {
+            let pairs: Vec<(&[f32], &[f32])> = (0..12)
+                .map(|p| {
+                    (
+                        reference_columns[p].as_slice(),
+                        target_columns[(p + k) % 12].as_slice(),
+                    )
+                })
+                .collect();
+            (k, cross_correlation(&pairs))
+        })
+        .max_by(|a, b| max_of(&a.1).total_cmp(&max_of(&b.1)))?;
+    let chroma = clue(&chroma)?;
+
+    let combined: Vec<f32> = onset.iter().zip(&chroma).map(|(a, b)| a * b).collect();
+    let (best, prominence) = peak(&combined)?;
+    // 相関の添字 0 は、音源を (音源の区間数 - 1) だけ早めた位置
+    let lag_frames = refine(&onset, best) - (target.onset.len() - 1) as f32;
+    let transpose = if transpose > 6 {
+        transpose as i32 - 12
+    } else {
+        transpose as i32
+    };
+    Some(FeatureAlignment {
+        lag_frames,
+        prominence,
+        transpose,
+    })
+}
+
+/// 相互相関。添字 `L + b の長さ - 1` に `Σ a[t] b[t - L]` を、組ごとに足し合わせて返す
+fn cross_correlation(pairs: &[(&[f32], &[f32])]) -> Vec<f32> {
+    let (a_len, b_len) = (pairs[0].0.len(), pairs[0].1.len());
+    let n = (a_len + b_len).next_power_of_two();
+    let mut planner = FftPlanner::<f32>::new();
+    let forward = planner.plan_fft_forward(n);
+    let spectrum = |signal: &[f32]| {
+        let mut buffer = vec![Complex32::default(); n];
+        for (b, &s) in buffer.iter_mut().zip(signal) {
+            b.re = s;
+        }
+        forward.process(&mut buffer);
+        buffer
+    };
+    let mut sum = vec![Complex32::default(); n];
+    for (a, b) in pairs {
+        let (sa, sb) = (spectrum(a), spectrum(b));
+        for ((s, x), y) in sum.iter_mut().zip(&sa).zip(&sb) {
+            *s += x * y.conj();
+        }
+    }
+    planner.plan_fft_inverse(n).process(&mut sum);
+    (-(b_len as i64 - 1)..=(a_len as i64 - 1))
+        .map(|lag| sum[lag.rem_euclid(n as i64) as usize].re)
+        .collect()
+}
+
+fn max_of(values: &[f32]) -> f32 {
+    values.iter().copied().fold(f32::MIN, f32::max)
+}
+
+/// 相関を手がかりの強さ（平均を 0、最大を 1。平均より下は 0）にする。手がかりが無ければ `None`
+fn clue(correlation: &[f32]) -> Option<Vec<f32>> {
+    let mean = correlation.iter().sum::<f32>() / correlation.len() as f32;
+    let range = max_of(correlation) - mean;
+    (range > f32::EPSILON).then(|| {
+        correlation
+            .iter()
+            .map(|&v| ((v - mean) / range).max(0.0))
+            .collect()
+    })
+}
+
+/// 最も強い位置と、その際立ち（近く以外で2番目に強い位置との比）
+fn peak(values: &[f32]) -> Option<(usize, f32)> {
+    let best = (0..values.len()).max_by(|&a, &b| values[a].total_cmp(&values[b]))?;
+    if values[best] <= 0.0 {
+        return None;
+    }
+    let runner_up = (0..values.len())
+        .filter(|&i| (i as i64 - best as i64).abs() > PEAK_GUARD_FRAMES)
+        .map(|i| values[i])
+        .fold(0.0f32, f32::max);
+    Some((best, values[best] / runner_up.max(f32::MIN_POSITIVE)))
+}
+
+/// 前後の値から放物線を当てはめ、区間より細かい山の位置を求める
+fn refine(values: &[f32], i: usize) -> f32 {
+    if i == 0 || i + 1 >= values.len() {
+        return i as f32;
+    }
+    let (left, center, right) = (values[i - 1], values[i], values[i + 1]);
+    let curvature = left - 2.0 * center + right;
+    if curvature.abs() <= f32::EPSILON {
+        i as f32
+    } else {
+        i as f32 + 0.5 * (left - right) / curvature
+    }
+}
+
 /// 10ms ごとの特徴。
 #[derive(Debug, Clone, Default)]
 pub struct Features {
@@ -247,5 +383,216 @@ mod tests {
         let features = extract(&vec![0.0; RATE * 2]);
 
         assert!(features.chroma.iter().flatten().all(|&v| v == 0.0));
+    }
+
+    /// 試験用の曲の骨組みと演奏のしかた
+    struct Take {
+        /// 曲（コード進行とメロディ）を決める種
+        song: u32,
+        /// キー（半音）
+        transpose: i32,
+        /// 音色を変える（カバーを模す）
+        cover: bool,
+        /// 演奏の細部（揺れ・ドラムの強弱）を決める種
+        performance: u32,
+        /// 人の演奏の揺れ（秒）
+        jitter: f32,
+    }
+
+    /// 120 BPM・4/4 で 30 小節（60 秒）の曲を、コード・ベース・メロディ・ドラムで作る。
+    /// 実際の曲に近づけるため、ドラムはキック・スネア・ハイハットに分け、小節ごとに少し変える
+    fn render(take: &Take) -> Vec<f32> {
+        let mut song_rng = Lcg(take.song);
+        let mut rng = Lcg(take.performance);
+        let mut out = vec![0.0f32; RATE * 60];
+        let chords: [[i32; 3]; 6] = [
+            [0, 4, 7],
+            [2, 5, 9],
+            [4, 7, 11],
+            [5, 9, 12],
+            [7, 11, 14],
+            [9, 12, 16],
+        ];
+        let harmonics: &[f32] = if take.cover {
+            &[1.0, 0.0, 0.33, 0.0, 0.2]
+        } else {
+            &[1.0, 0.3, 0.1]
+        };
+        let midi = |m: i32| 440.0 * 2f32.powf((m + take.transpose - 69) as f32 / 12.0);
+        for bar in 0..30 {
+            let t0 = bar as f32 * 2.0;
+            let at = |offset: f32, rng: &mut Lcg| t0 + offset + rng.signed() * take.jitter;
+            let chord = chords[song_rng.below(6)];
+            for &n in &chord {
+                let start = at(0.0, &mut rng);
+                add_note(&mut out, start, 2.0, midi(60 + n), 0.05, harmonics, 0.0);
+            }
+            for beat in 0..4 {
+                let start = at(beat as f32 * 0.5, &mut rng);
+                let root = midi(36 + chord[0]);
+                add_note(&mut out, start, 0.45, root, 0.18, harmonics, 0.25);
+            }
+            // キックは1・3拍目（ときどき3拍目の裏にも）、スネアは2・4拍目、ハイハットは8分ごと
+            for offset in [0.0, 1.0] {
+                let start = at(offset, &mut rng);
+                add_hit(&mut out, start, 0.6, 0.12, &mut rng);
+            }
+            if rng.unit() < 0.35 {
+                let start = at(1.25, &mut rng);
+                add_hit(&mut out, start, 0.5, 0.12, &mut rng);
+            }
+            for offset in [0.5, 1.5] {
+                let start = at(offset, &mut rng);
+                add_hit(&mut out, start, 0.3, 0.08, &mut rng);
+            }
+            for eighth in 0..8 {
+                let start = at(eighth as f32 * 0.25, &mut rng);
+                let amp = 0.05 + 0.04 * rng.unit();
+                add_hit(&mut out, start, amp, 0.015, &mut rng);
+            }
+            for eighth in 0..8 {
+                if song_rng.unit() < 0.65 {
+                    let note = 72 + chord[song_rng.below(3)];
+                    let start = at(eighth as f32 * 0.25, &mut rng);
+                    add_note(&mut out, start, 0.24, midi(note), 0.09, harmonics, 0.4);
+                }
+            }
+        }
+        out
+    }
+
+    struct Lcg(u32);
+    impl Lcg {
+        fn unit(&mut self) -> f32 {
+            self.0 = self.0.wrapping_mul(1_664_525).wrapping_add(1_013_904_223);
+            (self.0 >> 8) as f32 / (1u32 << 24) as f32
+        }
+        fn signed(&mut self) -> f32 {
+            self.unit() * 2.0 - 1.0
+        }
+        fn below(&mut self, n: usize) -> usize {
+            (self.unit() * n as f32) as usize % n
+        }
+    }
+
+    fn add_note(
+        out: &mut [f32],
+        at: f32,
+        secs: f32,
+        hz: f32,
+        amp: f32,
+        harmonics: &[f32],
+        decay: f32,
+    ) {
+        let start = (at.max(0.0) * RATE as f32) as usize;
+        for i in 0..(secs * RATE as f32) as usize {
+            let Some(o) = out.get_mut(start + i) else {
+                break;
+            };
+            let t = i as f32 / RATE as f32;
+            let envelope = (t / 0.01).min(1.0) * if decay > 0.0 { (-t / decay).exp() } else { 1.0 };
+            let wave: f32 = harmonics
+                .iter()
+                .enumerate()
+                .map(|(h, a)| a * (2.0 * PI * hz * (h + 1) as f32 * t).sin())
+                .sum();
+            *o += amp * envelope * wave;
+        }
+    }
+
+    /// 打楽器（`decay` 秒で減衰する雑音）
+    fn add_hit(out: &mut [f32], at: f32, amp: f32, decay: f32, rng: &mut Lcg) {
+        let start = (at.max(0.0) * RATE as f32) as usize;
+        for i in 0..(decay * 4.0 * RATE as f32) as usize {
+            let Some(o) = out.get_mut(start + i) else {
+                break;
+            };
+            *o += amp * rng.signed() * (-(i as f32) / (RATE as f32 * decay)).exp();
+        }
+    }
+
+    /// 先頭を `secs` 秒切り落とす（音源の冒頭が欠けている = 遅らせれば重なる）
+    fn trim(samples: &[f32], secs: f32) -> Vec<f32> {
+        samples[(secs * RATE as f32) as usize..].to_vec()
+    }
+
+    /// 先頭に `secs` 秒の無音を足す（音源の冒頭が長い = 早めれば重なる）
+    fn pad(samples: &[f32], secs: f32) -> Vec<f32> {
+        let mut out = vec![0.0; (secs * RATE as f32) as usize];
+        out.extend_from_slice(samples);
+        out
+    }
+
+    const ORIGINAL: Take = Take {
+        song: 1,
+        transpose: 0,
+        cover: false,
+        performance: 10,
+        jitter: 0.0,
+    };
+
+    #[test]
+    fn 同じ演奏のキーだけを変えた音源でも位置を推定できる() {
+        let reference = extract(&render(&ORIGINAL));
+        let shifted = Take {
+            transpose: 3,
+            ..ORIGINAL
+        };
+        // 音源は元動画の 1.5 秒目から始まる → 150 区間遅らせれば重なる
+        let target = extract(&trim(&render(&shifted), 1.5));
+
+        let alignment = estimate(&reference, &target).unwrap();
+
+        assert!((alignment.lag_frames - 150.0).abs() <= 1.0, "{alignment:?}");
+        assert_eq!(alignment.transpose, 3);
+    }
+
+    #[test]
+    fn キーと音色が違い演奏も揺れるカバーでも位置を推定できる() {
+        let reference = extract(&render(&ORIGINAL));
+        let cover = Take {
+            transpose: -2,
+            cover: true,
+            performance: 20,
+            jitter: 0.008,
+            ..ORIGINAL
+        };
+        // 音源の冒頭に 0.8 秒の無音がある → 80 区間早めれば重なる
+        let target = extract(&pad(&render(&cover), 0.8));
+
+        let alignment = estimate(&reference, &target).unwrap();
+
+        assert!((alignment.lag_frames + 80.0).abs() <= 1.0, "{alignment:?}");
+        assert_eq!(alignment.transpose, -2);
+    }
+
+    #[test]
+    fn テンポが同じでも別の曲は_同じ曲より一致する位置が際立たない() {
+        // 拍は曲どうしで似ているため、和音の流れが一致しない別の曲は際立ちが低くなる。
+        // 「自信が低い」とみなす基準（CONFIDENT_PROMINENCE）は試験用の曲の作り方に
+        // 左右されるため、ここでは確かめず、実際の曲で調整する
+        let reference = extract(&render(&ORIGINAL));
+        let same_song = Take {
+            transpose: 3,
+            ..ORIGINAL
+        };
+        let other_song = Take {
+            song: 2,
+            performance: 99,
+            ..ORIGINAL
+        };
+
+        let same = estimate(&reference, &extract(&trim(&render(&same_song), 1.5))).unwrap();
+        let other = estimate(&reference, &extract(&render(&other_song))).unwrap();
+
+        assert!(other.prominence < same.prominence, "{other:?} / {same:?}");
+    }
+
+    #[test]
+    fn 無音や空の音声では推定できない() {
+        let reference = extract(&render(&ORIGINAL));
+
+        assert!(estimate(&reference, &extract(&vec![0.0; RATE * 5])).is_none());
+        assert!(estimate(&reference, &extract(&[])).is_none());
     }
 }
