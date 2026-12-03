@@ -647,12 +647,13 @@ impl<S: MuxerService + 'static> Controller<S> {
                         meta = format!("{meta}{SEPARATOR}{text}");
                     }
                     app.set_output_meta(meta.into());
-                    app.set_thumbnail(
-                        output
-                            .thumbnail
-                            .and_then(|t| slint::Image::load_from_path(&t).ok())
-                            .unwrap_or_default(),
-                    );
+                    // サムネイルとシアターブラーは表示のためだけなので、読み込めなければ出さない
+                    let load = |path: Option<PathBuf>| {
+                        path.and_then(|p| slint::Image::load_from_path(&p).ok())
+                            .unwrap_or_default()
+                    };
+                    app.set_thumbnail(load(output.thumbnail));
+                    app.set_output_glow(load(output.glow));
                     let mut data = slint::DataTransfer::default();
                     data.set_file_paths([output.path.clone()]);
                     app.set_output_data(data);

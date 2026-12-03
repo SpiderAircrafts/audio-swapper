@@ -73,6 +73,7 @@ export component AppWindow inherits Window {
     in property <string> output-name;
     in property <string> output-meta;
     in property <image> thumbnail;
+    in property <image> output-glow;
     in property <data-transfer> output-data;
     // 画面下部の通知（0=エラー 1=警告）
     in-out property <string> toast-message;
@@ -129,6 +130,7 @@ export component AppWindow inherits Window {
         output-name: root.output-name;
         output-meta: root.output-meta;
         thumbnail: root.thumbnail;
+        glow: root.output-glow;
         output-data: root.output-data;
         open-output => { root.open-output(); }
         new-job => { root.new-job(); }

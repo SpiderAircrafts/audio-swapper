@@ -99,6 +99,9 @@ pub struct JobOutput {
     pub path: PathBuf,
     /// 完了画面に表示するサムネイル画像。作れなかった場合は `None`
     pub thumbnail: Option<PathBuf>,
+    /// 完了画面で動画の周りに光をにじませる画像（シアターブラー）。作れなかった場合は `None`。
+    /// 中央の 192 x 108 の部分を動画に重ね、周りの 96 の余白が光として外へ広がる
+    pub glow: Option<PathBuf>,
 }
 
 /// 元動画の情報（入力画面での確認用）。解像度・fps は結合に使う映像のもの

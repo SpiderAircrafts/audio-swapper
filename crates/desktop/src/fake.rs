@@ -26,6 +26,23 @@ pub struct FakeService {
     preview_started: RefCell<Option<(Instant, f64)>>,
 }
 
+/// 偽のシアターブラーの画像（偽のサムネイルと同じ色をぼかしたもの）。書き出せなければ `None`。
+/// 本物と同じく、中央の 192 x 108 の周りに 96 の余白を持つ
+fn fake_glow() -> Option<PathBuf> {
+    let dir = crate::output::thumbnail_dir(&std::env::temp_dir());
+    std::fs::create_dir_all(&dir).ok()?;
+    let path = dir.join("preview-glow.svg");
+    let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="384" height="300" viewBox="0 0 384 300">
+<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
+<stop offset="0" stop-color="#2b48b0"/><stop offset="0.6" stop-color="#b03aa0"/><stop offset="1" stop-color="#ffc400"/>
+</linearGradient>
+<filter id="b" x="-1" y="-1" width="3" height="3"><feGaussianBlur stdDeviation="28"/></filter></defs>
+<rect x="96" y="96" width="192" height="108" fill="url(#g)" filter="url(#b)"/>
+</svg>"##;
+    std::fs::write(&path, svg).ok()?;
+    Some(path)
+}
+
 /// 偽の元動画の長さ（秒）。試聴はここで終わる
 const FAKE_VIDEO_SECS: f64 = 38.0;
 
@@ -334,7 +351,8 @@ impl MuxerService for FakeService {
                     .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
                 Ok(JobOutput {
                     path,
-                    thumbnail: None,
+                    thumbnail: fake_thumbnail(),
+                    glow: fake_glow(),
                 })
             },
             on_event,

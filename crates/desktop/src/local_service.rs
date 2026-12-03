@@ -404,7 +404,15 @@ impl MuxerService for LocalService {
                 .map_err(|e| ServiceError::new(ErrorKind::Job, e))?;
                 // サムネイルは表示のためだけのものなので、作れなくても処理は成功とする
                 let thumbnail = make_thumbnail(&runner, &path, &temp_dir).await;
-                Ok(JobOutput { path, thumbnail })
+                let glow = match &thumbnail {
+                    Some(thumbnail) => make_glow(&runner, thumbnail).await,
+                    None => None,
+                };
+                Ok(JobOutput {
+                    path,
+                    thumbnail,
+                    glow,
+                })
             },
             on_event,
         );
@@ -454,6 +462,14 @@ async fn make_thumbnail(runner: &Runner, video: &Path, temp_dir: &Path) -> Optio
         .extract_thumbnail(video, duration / 2.0, &dest)
         .await
         .ok()?;
+    Some(dest)
+}
+
+/// サムネイルから、完了画面のシアターブラーの画像を作る。表示のためだけなので、失敗したら `None`
+async fn make_glow(runner: &Runner, thumbnail: &Path) -> Option<PathBuf> {
+    let stem = thumbnail.file_stem()?.to_string_lossy();
+    let dest = thumbnail.with_file_name(format!("{stem}-glow.png"));
+    runner.make_glow(thumbnail, &dest).await.ok()?;
     Some(dest)
 }
 

@@ -6,6 +6,8 @@ export component ScreenCard inherits Rectangle {
     in property <string> title;
     background: Theme.window-bg;
     clip: true;
+    @children
+    // タイトルは内容より手前に描く（完了画面のシアターブラーの光がタイトルに掛からないように）
     if root.title != "": Text {
         y: 26px;
         width: root.width;
@@ -16,7 +18,6 @@ export component ScreenCard inherits Rectangle {
         font-size: Theme.title-size;
         horizontal-alignment: center;
     }
-    @children
 }
 
 // 小さな線画アイコン（フォントに依存しないよう図形で描く）
@@ -462,6 +463,9 @@ export component DoneScreen inherits ScreenCard {
     in property <string> output-name;
     in property <string> output-meta;
     in property <image> thumbnail;
+    // 動画の周りに光をにじませる画像（シアターブラー）。中央の 192 x 108 を動画に重ね、
+    // 周りの 96 の余白が光として外へ広がる（core の thumbnail::glow_args と対応）
+    in property <image> glow;
     in property <data-transfer> output-data;
     callback open-output();
     callback new-job();
@@ -476,35 +480,50 @@ export component DoneScreen inherits ScreenCard {
         // 動画（サムネイル）。クリックで既定のプレーヤー、ドラッグでエクスプローラーやブラウザへ
         HorizontalLayout {
             alignment: center;
-            video := Rectangle {
+            // 動画とシアターブラーの組。光は動画の外へはみ出して描くため、ここでは切り取らない
+            Rectangle {
                 // 幅だけでなく画面の高さにも収まるよう、16:9 を保って縮める
                 // （タイトル・下部の余白・ファイル名・説明・ボタンに約 340px を残す）
                 height: min(360px, (root.width - Theme.side-padding * 2) * 9 / 16, root.height - 340px);
                 width: self.height * 16 / 9;
-                border-radius: 14px;
-                border-width: 1px;
-                border-color: Theme.border;
-                background: #000000;
-                clip: true;
-                Image {
+                // シアターブラーの画像の 1 画素が、画面で何 px にあたるか
+                property <float> glow-scale: self.width / 192px;
+                if root.glow.width > 0: Image {
+                    x: -96px * parent.glow-scale;
+                    y: -96px * parent.glow-scale;
+                    width: 384px * parent.glow-scale;
+                    height: 300px * parent.glow-scale;
+                    source: root.glow;
+                    image-fit: fill;
+                }
+                video := Rectangle {
                     width: parent.width;
                     height: parent.height;
-                    source: root.thumbnail;
-                    image-fit: contain;
-                }
-                Rectangle {
-                    width: 64px;
-                    height: 64px;
-                    border-radius: 32px;
-                    background: drag.dragging ? transparent : #00000099;
-                    LineIcon { kind: 5; stroke: Theme.text; fill: Theme.text; width: 22px; height: 22px; }
-                }
-                drag := DragArea {
-                    data: root.output-data;
-                    allow-copy: true;
-                    TouchArea {
-                        mouse-cursor: pointer;
-                        clicked => { root.open-output(); }
+                    border-radius: 14px;
+                    border-width: 1px;
+                    border-color: Theme.border;
+                    background: #000000;
+                    clip: true;
+                    Image {
+                        width: parent.width;
+                        height: parent.height;
+                        source: root.thumbnail;
+                        image-fit: contain;
+                    }
+                    Rectangle {
+                        width: 64px;
+                        height: 64px;
+                        border-radius: 32px;
+                        background: drag.dragging ? transparent : #00000099;
+                        LineIcon { kind: 5; stroke: Theme.text; fill: Theme.text; width: 22px; height: 22px; }
+                    }
+                    drag := DragArea {
+                        data: root.output-data;
+                        allow-copy: true;
+                        TouchArea {
+                            mouse-cursor: pointer;
+                            clicked => { root.open-output(); }
+                        }
                     }
                 }
             }
