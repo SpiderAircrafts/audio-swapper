@@ -2,4 +2,7 @@
 //!
 //! service のトレイトと型だけに依存し、処理の実体（デスクトップ版 / Web 版）には依存しない。
 
+pub mod format;
 pub mod progress;
+
+slint::include_modules!();

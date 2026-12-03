@@ -1,0 +1,200 @@
+import { Theme } from "theme.slint";
+import { WindowButton, NextArrow, Toast } from "widgets.slint";
+import { PreparingScreen, InputScreen, CreatingScreen, DoneScreen } from "screens.slint";
+
+export { Theme }
+
+// ウィンドウ端のサイズ変更領域。direction は実装側の ResizeDirection に対応
+component ResizeEdge inherits TouchArea {
+    in property <int> direction;
+    callback start-resize(int);
+    pointer-event(event) => {
+        if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+            root.start-resize(direction);
+        }
+    }
+}
+
+// 画面番号
+export enum Screen { preparing, input, creating, done }
+
+export component AppWindow inherits Window {
+    no-frame: true;
+    title: "audio-swapper";
+    background: Theme.window-bg;
+    preferred-width: 1000px;
+    preferred-height: 700px;
+    min-width: 760px;
+    min-height: 600px;
+
+    in-out property <Screen> screen: Screen.input;
+
+    // 準備中
+    in property <float> prep-progress;
+    in property <string> prep-status;
+    // 入力
+    in-out property <string> url-text;
+    in property <int> video-state;
+    in property <string> video-title;
+    in property <string> video-meta;
+    in property <int> audio-state;
+    in property <string> audio-name;
+    in property <string> audio-meta;
+    in-out property <bool> upscale;
+    in property <bool> next-ready;
+    // 作成中
+    in property <float> job-progress;
+    in property <string> job-status;
+    // 完了
+    in property <string> output-name;
+    in property <string> output-meta;
+    in property <image> thumbnail;
+    in property <data-transfer> output-data;
+    // エラー
+    in-out property <string> toast-message;
+
+    callback url-confirmed(string);
+    callback paste-requested();
+    callback url-cleared();
+    callback choose-audio();
+    callback audio-dropped(data-transfer);
+    callback audio-cleared();
+    callback start-job();
+    callback cancel-job();
+    callback open-output();
+    callback new-job();
+
+    // 窓操作（実装側で OS の機能を呼ぶ）
+    callback start-move();
+    callback start-resize(int);
+    callback show-system-menu(length, length);
+
+    // カードの移動中は矢印をフェードアウトする
+    property <bool> moving;
+    changed screen => {
+        root.moving = true;
+        move-timer.running = true;
+    }
+    move-timer := Timer {
+        interval: 450ms;
+        running: false;
+        triggered => {
+            root.moving = false;
+            self.running = false;
+        }
+    }
+
+    // 画面（スタック方式：手前のカードが上へ取り除かれ、下のカードが現れる）
+    // 後に書いた要素ほど手前に描かれるため、奥の画面から順に置く
+    property <int> index: root.screen == Screen.preparing ? 0
+        : root.screen == Screen.input ? 1
+        : root.screen == Screen.creating ? 2 : 3;
+    DoneScreen {
+        width: root.width;
+        height: root.height;
+        y: root.index > 3 ? -root.height : 0px;
+        animate y { duration: 420ms; easing: ease-in-out-quart; }
+        output-name: root.output-name;
+        output-meta: root.output-meta;
+        thumbnail: root.thumbnail;
+        output-data: root.output-data;
+        open-output => { root.open-output(); }
+        new-job => { root.new-job(); }
+    }
+    CreatingScreen {
+        width: root.width;
+        height: root.height;
+        y: root.index > 2 ? -root.height : 0px;
+        animate y { duration: 420ms; easing: ease-in-out-quart; }
+        progress: root.job-progress;
+        status: root.job-status;
+        cancel => { root.cancel-job(); }
+    }
+    InputScreen {
+        width: root.width;
+        height: root.height;
+        y: root.index > 1 ? -root.height : 0px;
+        animate y { duration: 420ms; easing: ease-in-out-quart; }
+        url-text <=> root.url-text;
+        video-state: root.video-state;
+        video-title: root.video-title;
+        video-meta: root.video-meta;
+        audio-state: root.audio-state;
+        audio-name: root.audio-name;
+        audio-meta: root.audio-meta;
+        upscale <=> root.upscale;
+        url-confirmed(url) => { root.url-confirmed(url); }
+        paste-requested => { root.paste-requested(); }
+        url-cleared => { root.url-cleared(); }
+        choose-audio => { root.choose-audio(); }
+        audio-dropped(data) => { root.audio-dropped(data); }
+        audio-cleared => { root.audio-cleared(); }
+    }
+    PreparingScreen {
+        width: root.width;
+        height: root.height;
+        y: root.index > 0 ? -root.height : 0px;
+        animate y { duration: 420ms; easing: ease-in-out-quart; }
+        progress: root.prep-progress;
+        status: root.prep-status;
+    }
+
+    // ここから上のレイヤー（カードと一緒に動かない）
+
+    // 上部：ウィンドウを動かすためのつかみ領域。右側の窓操作ボタン・キャンセルの位置は避ける
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width - 220px;
+        height: Theme.top-area - 16px;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.start-move();
+            }
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.right) {
+                root.show-system-menu(self.mouse-x, self.mouse-y);
+            }
+        }
+        double-clicked => { root.maximized = !root.maximized; }
+    }
+
+    // 右上に余白を取って浮かせた窓操作ボタン
+    HorizontalLayout {
+        x: root.width - self.preferred-width - 16px;
+        y: 14px;
+        spacing: 4px;
+        WindowButton { icon: 0; clicked => { root.minimized = true; } }
+        WindowButton { icon: root.maximized ? 2 : 1; clicked => { root.maximized = !root.maximized; } }
+        WindowButton { icon: 3; clicked => { root.close(); } }
+    }
+
+    // 下部中央の次へ矢印（入力画面のみ）
+    NextArrow {
+        x: (root.width - self.width) / 2;
+        y: root.height - Theme.bottom-area + (Theme.bottom-area - self.height) / 2;
+        active: root.next-ready && root.screen == Screen.input;
+        hidden: root.moving || root.screen != Screen.input;
+        clicked => { root.start-job(); }
+    }
+
+    // 画面下部のエラートースト
+    if root.toast-message != "": Toast {
+        x: (root.width - self.width) / 2;
+        y: root.height - Theme.bottom-area - self.height - 8px;
+        width: min(560px, root.width - 48px);
+        message: root.toast-message;
+        dismissed => { root.toast-message = ""; }
+    }
+
+    // サイズ変更（最大化中は無効）
+    if !root.maximized: Rectangle {
+        ResizeEdge { x: 0; y: 6px; width: 6px; height: parent.height - 12px; direction: 0; mouse-cursor: ew-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: parent.width - 6px; y: 6px; width: 6px; height: parent.height - 12px; direction: 1; mouse-cursor: ew-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: 6px; y: 0; width: parent.width - 12px; height: 4px; direction: 2; mouse-cursor: ns-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: 6px; y: parent.height - 6px; width: parent.width - 12px; height: 6px; direction: 3; mouse-cursor: ns-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: 0; y: 0; width: 8px; height: 8px; direction: 4; mouse-cursor: nwse-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: parent.width - 8px; y: 0; width: 8px; height: 8px; direction: 5; mouse-cursor: nesw-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: 0; y: parent.height - 8px; width: 8px; height: 8px; direction: 6; mouse-cursor: nesw-resize; start-resize(d) => { root.start-resize(d); } }
+        ResizeEdge { x: parent.width - 8px; y: parent.height - 8px; width: 8px; height: 8px; direction: 7; mouse-cursor: nwse-resize; start-resize(d) => { root.start-resize(d); } }
+    }
+}

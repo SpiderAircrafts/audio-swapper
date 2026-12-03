@@ -1,0 +1,423 @@
+import { Theme } from "theme.slint";
+import { PillButton, ToggleSwitch, ProgressBackdrop } from "widgets.slint";
+
+// 画面1枚分のカード。上部にタイトル、その下にコンテンツを置く
+component ScreenCard inherits Rectangle {
+    in property <string> title;
+    background: Theme.window-bg;
+    clip: true;
+    if root.title != "": Text {
+        y: 26px;
+        width: root.width;
+        text: root.title;
+        color: Theme.text;
+        font-family: Theme.title-font;
+        font-weight: Theme.title-weight;
+        font-size: Theme.title-size;
+        horizontal-alignment: center;
+    }
+    @children
+}
+
+// 小さな線画アイコン（フォントに依存しないよう図形で描く）
+component LineIcon inherits Path {
+    in property <int> kind; // 0=リンク 1=音符 2=映像 3=音声ファイル 4=チェック 5=再生
+    width: 18px;
+    height: 18px;
+    viewbox-width: 16;
+    viewbox-height: 16;
+    stroke-width: 1.6px;
+    commands: kind == 0 ? "M 6.5 9.5 L 9.5 6.5 M 7 4.5 L 8.6 2.9 A 2.4 2.4 0 0 1 13.1 7.4 L 11.5 9 M 9 11.5 L 7.4 13.1 A 2.4 2.4 0 0 1 2.9 8.6 L 4.5 7"
+        : kind == 1 ? "M 6 12.5 A 2 2 0 1 1 6 12.49 M 8 12.5 L 8 2 L 13 3.5"
+        : kind == 2 ? "M 1.5 4 L 10.5 4 L 10.5 12 L 1.5 12 Z M 10.5 7 L 14.5 4.5 L 14.5 11.5 L 10.5 9"
+        : kind == 3 ? "M 3 1.5 L 10 1.5 L 13 4.5 L 13 14.5 L 3 14.5 Z M 5.5 10 L 5.5 8 M 8 11.5 L 8 6.5 M 10.5 10 L 10.5 8"
+        : kind == 4 ? "M 3 8.5 L 6.5 12 L 13 4.5"
+        : "M 5 3 L 13 8 L 5 13 Z";
+}
+
+// 準備中（外部ツールの取得）と作成中の画面で共通の状況表示
+component ProgressScreen inherits ScreenCard {
+    in property <string> heading;
+    in property <string> status;
+    in property <float> progress;
+
+    ProgressBackdrop {
+        progress: root.progress;
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        Text {
+            text: root.heading;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-weight: 600;
+            font-size: Theme.heading-size;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: status-text.preferred-width + 32px;
+                height: 34px;
+                border-radius: 17px;
+                background: #00000066;
+                border-width: 1px;
+                border-color: #ffffff22;
+                status-text := Text {
+                    text: root.status;
+                    color: Theme.text;
+                    font-size: Theme.body-size;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+            }
+        }
+    }
+    @children
+}
+
+export component PreparingScreen inherits ProgressScreen {
+    heading: "準備中…";
+}
+
+// 入力画面：URL と音源を指定する
+export component InputScreen inherits ScreenCard {
+    title: "URLと音源";
+
+    in-out property <string> url-text;
+    // 動画情報: 0=未取得 1=取得中 2=取得済み 3=失敗
+    in property <int> video-state;
+    in property <string> video-title;
+    in property <string> video-meta;
+    // 音源: 0=未指定 1=解析中 2=解析済み 3=失敗
+    in property <int> audio-state;
+    in property <string> audio-name;
+    in property <string> audio-meta;
+    in-out property <bool> upscale;
+
+    callback url-confirmed(string);
+    callback paste-requested();
+    callback url-cleared();
+    callback choose-audio();
+    callback audio-dropped(data-transfer);
+    callback audio-cleared();
+
+    property <int> last-length: 0;
+
+    // 音源は画面のどこに落としても受け付ける
+    drop := DropArea {
+        can-drop(event) => { return DragAction.copy; }
+        dropped(event) => {
+            root.audio-dropped(event.data);
+            return DragAction.copy;
+        }
+    }
+
+    VerticalLayout {
+        x: Theme.side-padding;
+        y: Theme.top-area;
+        width: root.width - Theme.side-padding * 2;
+        height: root.height - Theme.top-area - Theme.bottom-area;
+        spacing: 24px;
+
+        // URL
+        HorizontalLayout {
+            spacing: 24px;
+            HorizontalLayout {
+                width: 96px;
+                alignment: start;
+                spacing: 8px;
+                LineIcon { kind: 0; stroke: Theme.accent-url; y: 6px; }
+                Text { text: "URL"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; height: 30px; }
+            }
+            VerticalLayout {
+                spacing: 12px;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Rectangle {
+                        height: 36px;
+                        url-input := TextInput {
+                            y: 4px;
+                            height: 28px;
+                            text <=> root.url-text;
+                            color: Theme.text;
+                            font-size: 16px;
+                            single-line: true;
+                            vertical-alignment: center;
+                            accepted => { root.url-confirmed(self.text); }
+                            edited => {
+                                // 一度に大きく増えたら貼り付けとみなし、すぐに確定する
+                                if (self.text.character-count - root.last-length >= 8) {
+                                    root.url-confirmed(self.text);
+                                }
+                                root.last-length = self.text.character-count;
+                            }
+                        }
+                        if root.url-text == "": Text {
+                            y: 4px;
+                            height: 28px;
+                            text: "https://youtu.be/… または動画URLを貼り付け";
+                            color: Theme.text-faint;
+                            font-size: 16px;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            y: parent.height - 1px;
+                            height: 1px;
+                            background: url-input.has-focus ? Theme.accent-url : Theme.border;
+                        }
+                    }
+                    if root.url-text != "": PillButton { text: "✕"; clicked => { root.last-length = 0; root.url-cleared(); } }
+                    if root.url-text != "": PillButton { text: "確定"; clicked => { root.url-confirmed(root.url-text); } }
+                    PillButton { text: "貼付"; clicked => { root.paste-requested(); } }
+                }
+                // 動画情報カード
+                if root.video-state != 0: Rectangle {
+                    height: 64px;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: root.video-state == 3 ? Theme.error : Theme.accent-url.with-alpha(0.35);
+                    background: root.video-state == 3 ? Theme.error-bg : Theme.accent-url-bg.with-alpha(0.5);
+                    HorizontalLayout {
+                        padding: 12px;
+                        spacing: 12px;
+                        Rectangle {
+                            width: 40px;
+                            border-radius: 8px;
+                            background: Theme.accent-url-bg;
+                            LineIcon { kind: 2; stroke: Theme.accent-url; }
+                        }
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: root.video-state == 1 ? "動画の情報を取得中…" : root.video-title;
+                                color: Theme.text;
+                                font-size: 15px;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+                            if root.video-state != 1: Text {
+                                text: root.video-meta;
+                                color: root.video-state == 3 ? Theme.error : Theme.text-dim;
+                                font-size: Theme.small-size;
+                                overflow: elide;
+                            }
+                        }
+                        if root.video-state == 2: LineIcon { kind: 4; stroke: Theme.accent-url; y: 12px; }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.divider; }
+
+        // 音源
+        HorizontalLayout {
+            spacing: 24px;
+            HorizontalLayout {
+                width: 96px;
+                alignment: start;
+                spacing: 8px;
+                LineIcon { kind: 1; stroke: Theme.accent-audio; y: 6px; }
+                Text { text: "音源"; color: Theme.text; font-size: 15px; font-weight: 700; vertical-alignment: center; height: 30px; }
+            }
+            if root.audio-state == 0: Rectangle {
+                height: 150px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: drop.has-drag ? Theme.accent-audio : Theme.border;
+                background: drop.has-drag ? Theme.accent-audio-bg : transparent;
+                VerticalLayout {
+                    alignment: center;
+                    spacing: 10px;
+                    Text { text: "ここにドロップ"; color: Theme.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
+                    HorizontalLayout {
+                        alignment: center;
+                        PillButton { text: "ファイルを選択"; clicked => { root.choose-audio(); } }
+                    }
+                    Text { text: "WAV（48kHz／24bit）推奨"; color: Theme.text-faint; font-size: Theme.small-size; horizontal-alignment: center; }
+                }
+            }
+            if root.audio-state != 0: Rectangle {
+                height: 64px;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: root.audio-state == 3 ? Theme.error : drop.has-drag ? Theme.accent-audio : Theme.accent-audio.with-alpha(0.35);
+                background: root.audio-state == 3 ? Theme.error-bg : Theme.accent-audio-bg.with-alpha(0.6);
+                HorizontalLayout {
+                    padding: 12px;
+                    spacing: 12px;
+                    Rectangle {
+                        width: 40px;
+                        border-radius: 8px;
+                        background: Theme.accent-audio-bg;
+                        LineIcon { kind: 3; stroke: Theme.accent-audio; }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        spacing: 2px;
+                        Text { text: root.audio-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
+                        Text {
+                            text: root.audio-state == 1 ? "解析中…" : root.audio-meta;
+                            color: root.audio-state == 3 ? Theme.error : Theme.text-dim;
+                            font-size: Theme.small-size;
+                            overflow: elide;
+                        }
+                    }
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            PillButton { text: "変更"; clicked => { root.choose-audio(); } }
+                            PillButton { text: "✕"; clicked => { root.audio-cleared(); } }
+                        }
+                    }
+                }
+            }
+        }
+
+        Rectangle { height: 1px; background: Theme.divider; }
+
+        // オプション
+        HorizontalLayout {
+            spacing: 24px;
+            Rectangle { width: 96px; }
+            HorizontalLayout {
+                spacing: 12px;
+                alignment: start;
+                ToggleSwitch { checked <=> root.upscale; }
+                VerticalLayout {
+                    alignment: center;
+                    Text { text: "1440pにアップスケール"; color: Theme.text; font-size: Theme.body-size; }
+                    Text { text: "1080p以下の映像を拡大します（ファイルが大きくなります）"; color: Theme.text-faint; font-size: Theme.small-size; }
+                }
+            }
+        }
+        Rectangle { }
+    }
+}
+
+// 作成中の画面。画面にマウスを乗せると右上にキャンセルを出す
+export component CreatingScreen inherits ProgressScreen {
+    heading: "作成中…";
+    callback cancel();
+
+    hover := TouchArea { }
+    Rectangle {
+        x: root.width - self.width - 20px;
+        y: 60px;
+        width: cancel-text.preferred-width + 28px;
+        height: 32px;
+        border-radius: 8px;
+        background: cancel-touch.has-hover ? Theme.close-hover : #00000099;
+        border-width: 1px;
+        border-color: #ffffff33;
+        opacity: hover.has-hover || cancel-touch.has-hover ? 1 : 0;
+        animate opacity { duration: 150ms; }
+        cancel-text := Text {
+            text: "✕ キャンセル";
+            color: Theme.text;
+            font-size: Theme.small-size;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        cancel-touch := TouchArea { clicked => { root.cancel(); } }
+    }
+}
+
+// 完了画面：サムネイルをクリックで既定のプレーヤー、ドラッグでアプリ外へ
+export component DoneScreen inherits ScreenCard {
+    in property <string> output-name;
+    in property <string> output-meta;
+    in property <image> thumbnail;
+    in property <data-transfer> output-data;
+    callback open-output();
+    callback new-job();
+
+    VerticalLayout {
+        y: 40px;
+        height: root.height - 40px - Theme.bottom-area;
+        padding-left: Theme.side-padding;
+        padding-right: Theme.side-padding;
+        spacing: 14px;
+        alignment: center;
+        HorizontalLayout {
+            alignment: center;
+            Rectangle {
+                width: badge.preferred-width + 40px;
+                height: 28px;
+                border-radius: 14px;
+                background: Theme.success-bg;
+                border-width: 1px;
+                border-color: Theme.success.with-alpha(0.4);
+                HorizontalLayout {
+                    alignment: center;
+                    spacing: 6px;
+                    LineIcon { kind: 4; stroke: Theme.success; width: 14px; height: 14px; y: 7px; }
+                    badge := Text { text: "エンコード完了"; color: Theme.success; font-size: Theme.small-size; vertical-alignment: center; }
+                }
+            }
+        }
+        Text {
+            text: "合成完了";
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-weight: 600;
+            font-size: Theme.heading-size;
+            horizontal-alignment: center;
+        }
+        // 動画（サムネイル）。クリックで既定のプレーヤー、ドラッグでエクスプローラーやブラウザへ
+        HorizontalLayout {
+            alignment: center;
+            video := Rectangle {
+                width: min(640px, root.width - Theme.side-padding * 2);
+                height: self.width * 9 / 16;
+                border-radius: 14px;
+                border-width: 1px;
+                border-color: Theme.border;
+                background: #000000;
+                clip: true;
+                Image {
+                    width: parent.width;
+                    height: parent.height;
+                    source: root.thumbnail;
+                    image-fit: contain;
+                }
+                Rectangle {
+                    width: 64px;
+                    height: 64px;
+                    border-radius: 32px;
+                    background: drag.dragging ? transparent : #00000099;
+                    LineIcon { kind: 5; stroke: Theme.text; fill: Theme.text; width: 22px; height: 22px; }
+                }
+                drag := DragArea {
+                    data: root.output-data;
+                    allow-copy: true;
+                    TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { root.open-output(); }
+                    }
+                }
+            }
+        }
+        Text {
+            text: root.output-name;
+            color: Theme.text;
+            font-size: Theme.body-size;
+            horizontal-alignment: center;
+            overflow: elide;
+        }
+        Text {
+            text: root.output-meta + "　・　クリックで再生／ドラッグでエクスプローラーやブラウザへ";
+            color: Theme.text-dim;
+            font-size: Theme.small-size;
+            horizontal-alignment: center;
+        }
+        HorizontalLayout {
+            alignment: center;
+            PillButton { text: "＋ 新しく作る"; clicked => { root.new-job(); } }
+        }
+    }
+}

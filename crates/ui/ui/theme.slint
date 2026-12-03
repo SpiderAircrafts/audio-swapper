@@ -1,0 +1,56 @@
+// 色・フォント・大きさの定義はここに集約する（各画面に直接書かない）
+
+export global Theme {
+    // 背景と面
+    out property <color> window-bg: #0e0e13;
+    out property <color> surface: #16161d;
+    out property <color> surface-raised: #1d1d26;
+    out property <color> border: #2a2a33;
+    out property <color> divider: #23232b;
+
+    // 文字
+    out property <color> text: #f2f2f5;
+    out property <color> text-dim: #8a8a96;
+    out property <color> text-faint: #5c5c68;
+
+    // 種類ごとの色（URL・映像 / 音源）
+    out property <color> accent-url: #29b6f6;
+    out property <color> accent-url-bg: #0e2a3a;
+    out property <color> accent-audio: #f5b100;
+    out property <color> accent-audio-bg: #2a2110;
+    out property <color> wave-video: #c8cbd3;
+    out property <color> success: #5ad18a;
+    out property <color> success-bg: #133224;
+    out property <color> error: #e5484d;
+    out property <color> error-bg: #3b1214;
+    out property <color> error-bg-elapsed: #5a1d20;
+
+    // 操作部品
+    out property <color> control-hover: #ffffff1f;
+    out property <color> control-pressed: #ffffff33;
+    out property <color> close-hover: #e81123;
+    out property <color> toggle-on: #1f6fd6;
+    out property <color> toggle-off: #3a3a45;
+    out property <color> toggle-knob: #ffffff;
+
+    // 進捗の画面（準備中・作成中）
+    out property <color> progress-from: #1b2a5a;
+    out property <color> progress-via: #0d4a6e;
+    out property <color> progress-to: #6b4a1c;
+    out property <color> progress-edge: #8fd3ff;
+    out property <color> progress-rest: #111117;
+    out property <color> stripe: #ffffff10;
+
+    // 画面タイトル: 游ゴシック Light
+    out property <string> title-font: "Yu Gothic";
+    out property <int> title-weight: 300;
+    out property <length> title-size: 40px;
+    out property <length> heading-size: 44px;
+    out property <length> body-size: 14px;
+    out property <length> small-size: 12px;
+
+    // 上部（タイトル・窓操作ボタン）と下部（次へ矢印）の余白
+    out property <length> top-area: 96px;
+    out property <length> bottom-area: 72px;
+    out property <length> side-padding: 56px;
+}

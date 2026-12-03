@@ -9,3 +9,7 @@ publish.workspace = true
 
 [dependencies]
 audio-swapper-service.workspace = true
+slint.workspace = true
+
+[build-dependencies]
+slint-build.workspace = true

@@ -1,0 +1,259 @@
+import { Theme } from "theme.slint";
+
+// 右上に浮かせる窓操作ボタン。記号はフォントに依存しないよう図形で描く
+// icon: 0=最小化 1=最大化 2=元に戻す 3=閉じる
+export component WindowButton inherits Rectangle {
+    in property <int> icon;
+    callback clicked;
+    property <bool> danger: icon == 3;
+
+    width: 44px;
+    height: 34px;
+    border-radius: 10px;
+    background: touch.pressed ? (danger ? Theme.close-hover.darker(20%) : Theme.control-pressed)
+        : touch.has-hover ? (danger ? Theme.close-hover : Theme.control-hover)
+        : transparent;
+    animate background { duration: 120ms; }
+    Path {
+        width: 12px;
+        height: 12px;
+        viewbox-width: 12;
+        viewbox-height: 12;
+        stroke: Theme.text;
+        stroke-width: 1.2px;
+        commands: icon == 0 ? "M 1 6 L 11 6"
+            : icon == 1 ? "M 1.5 1.5 L 10.5 1.5 L 10.5 10.5 L 1.5 10.5 Z"
+            : icon == 2 ? "M 1.5 3.5 L 8.5 3.5 L 8.5 10.5 L 1.5 10.5 Z M 3.5 3.5 L 3.5 1.5 L 10.5 1.5 L 10.5 8.5 L 8.5 8.5"
+            : "M 1.5 1.5 L 10.5 10.5 M 10.5 1.5 L 1.5 10.5";
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
+
+// 小さな文字ボタン（貼付・変更 など）
+export component PillButton inherits Rectangle {
+    in property <string> text;
+    in property <bool> enabled: true;
+    callback clicked;
+
+    height: 30px;
+    min-width: label.preferred-width + 24px;
+    border-radius: 8px;
+    border-width: 1px;
+    border-color: Theme.border;
+    background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : Theme.surface-raised;
+    opacity: enabled ? 1 : 0.4;
+    label := Text {
+        text: root.text;
+        color: Theme.text;
+        font-size: Theme.small-size;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {
+        enabled: root.enabled;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 角丸四角のトラックと白い四角いつまみのトグルスイッチ（ON で青、つまみが右）
+export component ToggleSwitch inherits Rectangle {
+    in-out property <bool> checked;
+    callback toggled(bool);
+
+    width: 48px;
+    height: 26px;
+    border-radius: 6px;
+    background: checked ? Theme.toggle-on : Theme.toggle-off;
+    animate background { duration: 150ms; }
+    Rectangle {
+        x: root.checked ? root.width - self.width - 3px : 3px;
+        y: 3px;
+        width: 20px;
+        height: root.height - 6px;
+        border-radius: 4px;
+        background: Theme.toggle-knob;
+        animate x { duration: 150ms; easing: ease-out-quart; }
+    }
+    TouchArea {
+        clicked => {
+            root.checked = !root.checked;
+            root.toggled(root.checked);
+        }
+    }
+}
+
+// 下部中央の「次へ」矢印（下向きのシェブロン）。
+// 押せる状態になると不透明になり、直線からシェブロンの形へ広がって現れる
+export component NextArrow inherits Rectangle {
+    in property <bool> active;
+    in property <bool> hidden;
+    callback clicked;
+    property <float> depth: active ? 1 : 0;
+
+    width: 64px;
+    height: 40px;
+    opacity: hidden ? 0 : active ? 1 : 0;
+    animate opacity { duration: 220ms; }
+    animate depth { duration: 420ms; easing: ease-out-back; }
+    Rectangle {
+        border-radius: 12px;
+        background: touch.has-hover && active ? Theme.control-hover : transparent;
+    }
+    Path {
+        width: 32px;
+        height: 16px;
+        viewbox-width: 32;
+        viewbox-height: 16;
+        stroke: Theme.text;
+        stroke-width: 2px;
+        MoveTo { x: 2; y: 4; }
+        LineTo { x: 16; y: 4 + 9 * root.depth; }
+        LineTo { x: 30; y: 4; }
+    }
+    touch := TouchArea {
+        enabled: root.active && !root.hidden;
+        mouse-cursor: root.active ? pointer : default;
+        clicked => { root.clicked(); }
+    }
+}
+
+// 画面下部のエラートースト。背景色が左から右へ切り替わり、消えるまでの時間を示す。
+// マウスを乗せている間は時間を止める
+export component Toast inherits Rectangle {
+    in property <string> message;
+    in property <duration> lifetime: 8s;
+    callback dismissed;
+    property <duration> elapsed: 0;
+
+    height: label.preferred-height + 28px;
+    border-radius: 10px;
+    background: Theme.error-bg;
+    clip: true;
+    Rectangle {
+        x: 0;
+        width: parent.width * min(1, root.elapsed / root.lifetime);
+        background: Theme.error-bg-elapsed;
+        animate width { duration: 100ms; }
+    }
+    label := Text {
+        x: 16px;
+        width: parent.width - 32px;
+        text: root.message;
+        color: Theme.text;
+        font-size: Theme.body-size;
+        wrap: word-wrap;
+        vertical-alignment: center;
+    }
+    touch := TouchArea {}
+    Timer {
+        interval: 100ms;
+        running: root.message != "" && !touch.has-hover;
+        triggered => {
+            root.elapsed += 100ms;
+            if (root.elapsed >= root.lifetime) {
+                root.elapsed = 0;
+                root.dismissed();
+            }
+        }
+    }
+    changed message => { root.elapsed = 0; }
+}
+
+// 準備中・作成中の画面の背景。進捗に応じてグラデーションが左から広がり、
+// 波打つ境界とともに％が進む
+export component ProgressBackdrop inherits Rectangle {
+    in property <float> progress;
+    property <length> edge: root.width * clamp(progress, 0, 1);
+    // 波の位相（連続アニメーション）
+    property <float> phase: animation-tick() / 1ms / 700;
+    property <length> amp: 10px;
+
+    animate edge { duration: 350ms; easing: ease-out-quart; }
+
+    // 進捗したところ：グラデーション＋斜線
+    Rectangle {
+        background: @linear-gradient(120deg, Theme.progress-from 0%, Theme.progress-via 55%, Theme.progress-to 100%);
+    }
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: @image-url("images/stripe.svg");
+        horizontal-tiling: repeat;
+        vertical-tiling: repeat;
+    }
+
+    // まだ進んでいないところ：波打つ境界から右側を暗く塗る
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        fill: Theme.progress-rest;
+        MoveTo { x: (root.edge + root.amp * sin(root.phase * 1rad)) / 1px; y: 0; }
+        CubicTo {
+            control-1-x: (root.edge + root.amp * sin((root.phase + 1.3) * 1rad)) / 1px;
+            control-1-y: root.height / 1px * 0.15;
+            control-2-x: (root.edge - root.amp * sin((root.phase + 0.7) * 1rad)) / 1px;
+            control-2-y: root.height / 1px * 0.35;
+            x: (root.edge + root.amp * sin((root.phase + 2.1) * 1rad)) / 1px;
+            y: root.height / 1px * 0.5;
+        }
+        CubicTo {
+            control-1-x: (root.edge + root.amp * sin((root.phase + 2.9) * 1rad)) / 1px;
+            control-1-y: root.height / 1px * 0.65;
+            control-2-x: (root.edge - root.amp * sin((root.phase + 3.6) * 1rad)) / 1px;
+            control-2-y: root.height / 1px * 0.85;
+            x: (root.edge + root.amp * sin((root.phase + 4.2) * 1rad)) / 1px;
+            y: root.height / 1px;
+        }
+        LineTo { x: root.width / 1px + 40; y: root.height / 1px; }
+        LineTo { x: root.width / 1px + 40; y: 0; }
+        Close { }
+    }
+    // 境界の光る線
+    Path {
+        width: root.width;
+        height: root.height;
+        viewbox-width: root.width / 1px;
+        viewbox-height: root.height / 1px;
+        stroke: Theme.progress-edge;
+        stroke-width: 2px;
+        opacity: root.progress > 0.002 && root.progress < 0.998 ? 0.9 : 0;
+        MoveTo { x: (root.edge + root.amp * sin(root.phase * 1rad)) / 1px; y: 0; }
+        CubicTo {
+            control-1-x: (root.edge + root.amp * sin((root.phase + 1.3) * 1rad)) / 1px;
+            control-1-y: root.height / 1px * 0.15;
+            control-2-x: (root.edge - root.amp * sin((root.phase + 0.7) * 1rad)) / 1px;
+            control-2-y: root.height / 1px * 0.35;
+            x: (root.edge + root.amp * sin((root.phase + 2.1) * 1rad)) / 1px;
+            y: root.height / 1px * 0.5;
+        }
+        CubicTo {
+            control-1-x: (root.edge + root.amp * sin((root.phase + 2.9) * 1rad)) / 1px;
+            control-1-y: root.height / 1px * 0.65;
+            control-2-x: (root.edge - root.amp * sin((root.phase + 3.6) * 1rad)) / 1px;
+            control-2-y: root.height / 1px * 0.85;
+            x: (root.edge + root.amp * sin((root.phase + 4.2) * 1rad)) / 1px;
+            y: root.height / 1px;
+        }
+    }
+    // 境界とともに進む％の表示
+    Rectangle {
+        x: clamp(root.edge - self.width - 16px, 16px, root.width - self.width - 16px);
+        y: root.height - self.height - 28px;
+        width: percent.preferred-width + 20px;
+        height: 32px;
+        border-radius: 8px;
+        border-width: 1px;
+        border-color: #ffffff33;
+        background: #00000080;
+        percent := Text {
+            text: round(root.progress * 100) + "%";
+            color: Theme.text;
+            font-size: 15px;
+            font-weight: 600;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+}
