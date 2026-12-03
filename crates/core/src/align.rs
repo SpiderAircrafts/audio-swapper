@@ -4,6 +4,8 @@
 //! 立つようにする。音源が別の曲・別の演奏・キー違いなどで一致する位置を決めきれない
 //! 場合は、誤った位置へ動かさないよう提案しない。
 
+use std::ops::RangeInclusive;
+
 use rustfft::FftPlanner;
 use rustfft::num_complex::Complex32;
 
@@ -51,6 +53,34 @@ pub fn estimate_lag(reference: &[f32], target: &[f32]) -> Option<Alignment> {
         lag: best,
         prominence,
     })
+}
+
+/// 音声から切り出した区間。
+#[derive(Debug, Clone, Copy)]
+pub struct Segment<'a> {
+    /// 元の音声での、区間の先頭の標本番号
+    pub start: i64,
+    pub samples: &'a [f32],
+}
+
+/// 切り出した区間どうしで、`candidates`（元の音声どうしでの遅れ）のうち最も一致する遅れを求める。
+///
+/// 大まかな推定の周辺だけを高いサンプルレートで詰めるためのもので、際立ちは問わない。
+/// 候補の範囲で区間が重ならなければ `None`
+pub fn refine_lag(
+    reference: Segment,
+    target: Segment,
+    candidates: RangeInclusive<i64>,
+) -> Option<i64> {
+    let correlation = gcc_phat(reference.samples, target.samples)?;
+    let n = correlation.len() as i64;
+    // 区間どうしでの遅れは、元の音声どうしでの遅れから区間の先頭の差を引いたもの
+    let shift = reference.start - target.start;
+    let overlapping = -(target.samples.len() as i64 - 1)..=(reference.samples.len() as i64 - 1);
+    let strength = |lag: i64| correlation[(lag - shift).rem_euclid(n) as usize];
+    candidates
+        .filter(|lag| overlapping.contains(&(lag - shift)))
+        .max_by(|&a, &b| strength(a).total_cmp(&strength(b)))
 }
 
 /// 位相限定相関。添字 k が遅れ k（負の遅れは n + k）の一致の強さ（絶対値）。
@@ -180,5 +210,43 @@ mod tests {
     fn 音声が無ければ提案しない() {
         assert_eq!(estimate_lag(&[], &noise(100, 1)), None);
         assert_eq!(estimate_lag(&[0.0; 100], &noise(100, 1)), None);
+    }
+
+    #[test]
+    fn 切り出した区間どうしから候補の範囲で最も一致する遅れを標本単位で求める() {
+        // 大まかな推定（2kHz）は 48kHz で最大12標本ずれるため、その周辺だけを詰める
+        let reference = noise(40_000, 1);
+        let target = remix(&reference[300..]);
+        let reference_segment = Segment {
+            start: 10_000,
+            samples: &reference[10_000..14_000],
+        };
+        let target_segment = Segment {
+            start: 9_600,
+            samples: &target[9_600..14_000],
+        };
+
+        let lag = refine_lag(reference_segment, target_segment, 290 - 48..=290 + 48);
+
+        assert_eq!(lag, Some(300));
+    }
+
+    #[test]
+    fn 候補の範囲で区間が重ならなければ詰められない() {
+        let reference = noise(1_000, 1);
+        let target = noise(1_000, 2);
+        let reference_segment = Segment {
+            start: 0,
+            samples: &reference,
+        };
+        let target_segment = Segment {
+            start: 5_000,
+            samples: &target,
+        };
+
+        assert_eq!(
+            refine_lag(reference_segment, target_segment, -10..=10),
+            None
+        );
     }
 }
