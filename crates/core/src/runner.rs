@@ -4,6 +4,7 @@
 //! 出力の受け渡しだけを行う。
 
 use std::ffi::OsString;
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
@@ -17,7 +18,7 @@ use crate::muxer::{MuxPaths, OutputPlan, build_ffmpeg_args};
 use crate::probe::{SourceAudio, SourceVideo, parse_audio_probe, parse_video_probe};
 use crate::progress::{FfmpegProgress, ProgressParser};
 use crate::thumbnail::thumbnail_args;
-use crate::waveform::{decode_args, samples_from_f32le};
+use crate::waveform::{decode_args, decode_range_args, samples_from_f32le};
 use crate::ytdlp::{
     DownloadProgress, VideoInfo, download_args, find_downloaded_file, info_args,
     parse_download_progress, parse_video_info,
@@ -99,6 +100,19 @@ impl Runner {
     pub async fn decode_mono(&self, audio: &Path, sample_rate: u32) -> Result<Vec<f32>, Error> {
         let output = self
             .run_raw(Tool::Ffmpeg, decode_args(audio, sample_rate))
+            .await?;
+        Ok(samples_from_f32le(&output.stdout))
+    }
+
+    /// 音声のうち `range`（`sample_rate` での標本番号）の範囲だけを、モノラルの標本の列に復号する。
+    pub async fn decode_mono_range(
+        &self,
+        audio: &Path,
+        sample_rate: u32,
+        range: Range<i64>,
+    ) -> Result<Vec<f32>, Error> {
+        let output = self
+            .run_raw(Tool::Ffmpeg, decode_range_args(audio, sample_rate, range))
             .await?;
         Ok(samples_from_f32le(&output.stdout))
     }

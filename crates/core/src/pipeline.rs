@@ -3,11 +3,12 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::align::{COARSE_SAMPLE_RATE, Segment, estimate_lag, pick_segment, refine_lag};
 use crate::error::Error;
 use crate::loudness::normalization_gain_db;
 use crate::muxer::{MuxOptions, MuxPaths, plan_output};
 use crate::naming::file_stem_from_title;
-use crate::probe::{AudioWarning, audio_warnings};
+use crate::probe::{AudioWarning, RECOMMENDED_SAMPLE_RATE, audio_warnings};
 use crate::runner::Runner;
 use crate::ytdlp::{StreamSource, VideoInfo, select_best_video};
 
@@ -156,4 +157,56 @@ pub async fn mux_local(
         })
         .await?;
     Ok(paths.output)
+}
+
+/// 標本単位で詰める区間の長さ（秒）
+const REFINE_WINDOW_SECS: u32 = 4;
+
+/// 元動画の音声 `reference` に音源 `target` を重ねるには、音源を何標本（出力の 48kHz）
+/// 遅らせればよいかを推定する（負なら早める）。
+///
+/// 全体を低いサンプルレートで比べて大まかな位置を求め、一致する位置が際立たなければ
+/// （別の曲・別の演奏など）`None` を返す。際立てば、その周辺の短い区間だけを 48kHz で
+/// 比べて標本単位まで詰める
+pub async fn estimate_offset(
+    runner: &Runner,
+    reference: &Path,
+    target: &Path,
+) -> Result<Option<i64>, Error> {
+    let coarse_reference = runner.decode_mono(reference, COARSE_SAMPLE_RATE).await?;
+    let coarse_target = runner.decode_mono(target, COARSE_SAMPLE_RATE).await?;
+    let Some(coarse) = estimate_lag(&coarse_reference, &coarse_target) else {
+        return Ok(None);
+    };
+    let scale = i64::from(RECOMMENDED_SAMPLE_RATE / COARSE_SAMPLE_RATE);
+    let lag = coarse.lag * scale;
+    let window = (COARSE_SAMPLE_RATE * REFINE_WINDOW_SECS) as usize;
+    let Some(segment) = pick_segment(&coarse_reference, coarse_target.len(), coarse.lag, window)
+    else {
+        return Ok(Some(lag));
+    };
+
+    // 大まかな推定は 48kHz で最大 scale/2 標本ずれるため、余裕を見てその4倍の幅で詰める
+    let radius = scale * 2;
+    let reference_range = segment.start as i64 * scale..segment.end as i64 * scale;
+    let target_range =
+        (reference_range.start - lag - radius).max(0)..(reference_range.end - lag + radius).max(0);
+    let reference_samples = runner
+        .decode_mono_range(reference, RECOMMENDED_SAMPLE_RATE, reference_range.clone())
+        .await?;
+    let target_samples = runner
+        .decode_mono_range(target, RECOMMENDED_SAMPLE_RATE, target_range.clone())
+        .await?;
+    let refined = refine_lag(
+        Segment {
+            start: reference_range.start,
+            samples: &reference_samples,
+        },
+        Segment {
+            start: target_range.start,
+            samples: &target_samples,
+        },
+        lag - radius..=lag + radius,
+    );
+    Ok(Some(refined.unwrap_or(lag)))
 }

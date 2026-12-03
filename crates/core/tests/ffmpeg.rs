@@ -9,7 +9,7 @@ use std::process::Command;
 
 use audio_swapper_core::binary::{Tool, Toolset, default_bin_dir};
 use audio_swapper_core::muxer::{MuxOptions, MuxPaths, plan_output};
-use audio_swapper_core::pipeline::{Event, Warning, mux_local};
+use audio_swapper_core::pipeline::{Event, Warning, estimate_offset, mux_local};
 use audio_swapper_core::probe::AudioWarning;
 use audio_swapper_core::runner::Runner;
 
@@ -379,4 +379,108 @@ async fn 実際のffmpegで音声をモノラル_指定のサンプルレート�
         .unwrap()
         .0;
     assert!((7_995..=8_005).contains(&peak), "{peak}");
+}
+
+/// 元動画の音声を模した、20秒・48kHz の opus（YouTube の音声と同じ形式）。
+/// 周期性のない桃色雑音を、音楽の代わりに使う
+fn original_opus(tools: &Toolset, dir: &Path, seed: u32) -> PathBuf {
+    let source = format!("anoisesrc=d=20:c=pink:r=48000:a=0.3:seed={seed}");
+    generate(
+        tools,
+        &dir.join(format!("original_{seed}.webm")),
+        &[
+            "-f", "lavfi", "-i", &source, "-c:a", "libopus", "-b:a", "160k",
+        ],
+    )
+}
+
+/// 元動画の音声と同じ録音の別ミックスを模した音源（音色と音量を変えた 24bit WAV）。
+/// `filter` で冒頭を削ったり無音を足したりして、元動画の音声とずらす
+fn remixed_wav(tools: &Toolset, dir: &Path, seed: u32, filter: &str, rate: u32) -> PathBuf {
+    let source = format!("anoisesrc=d=20:c=pink:r=48000:a=0.3:seed={seed}");
+    let filters = format!("{filter},treble=g=-6,bass=g=3,volume=0.6,aresample={rate}");
+    generate(
+        tools,
+        &dir.join(format!("remix_{seed}_{rate}_{}.wav", filter.len())),
+        &[
+            "-f",
+            "lavfi",
+            "-i",
+            &source,
+            "-af",
+            &filters,
+            "-c:a",
+            "pcm_s24le",
+        ],
+    )
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで同じ録音の別ミックスのズレを標本単位で推定できる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let original = original_opus(&tools, dir.path(), 7);
+    let runner = Runner::new(tools.clone());
+
+    // 音源の冒頭 1234 標本が欠けている → 1234 標本遅らせれば重なる
+    let trimmed = remixed_wav(
+        &tools,
+        dir.path(),
+        7,
+        "atrim=start_sample=1234,asetpts=PTS-STARTPTS",
+        48_000,
+    );
+    // 音源の冒頭に 2000 標本の無音がある → 2000 標本早めれば重なる
+    let padded = remixed_wav(&tools, dir.path(), 7, "adelay=delays=2000S:all=1", 48_000);
+
+    assert_eq!(
+        estimate_offset(&runner, &original, &trimmed).await.unwrap(),
+        Some(1234)
+    );
+    assert_eq!(
+        estimate_offset(&runner, &original, &padded).await.unwrap(),
+        Some(-2000)
+    );
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで44_1khzの音源も出力の標本単位でズレを推定できる() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let original = original_opus(&tools, dir.path(), 7);
+    let runner = Runner::new(tools.clone());
+    let trimmed = remixed_wav(
+        &tools,
+        dir.path(),
+        7,
+        "atrim=start_sample=1234,asetpts=PTS-STARTPTS",
+        44_100,
+    );
+
+    let offset = estimate_offset(&runner, &original, &trimmed)
+        .await
+        .unwrap()
+        .unwrap();
+
+    // 44.1kHz へ変換した時点で標本の位置は丸められるため、1標本の誤差は許す
+    assert!((1233..=1235).contains(&offset), "{offset}");
+}
+
+#[tokio::test]
+#[ignore = "実際の ffmpeg を使うため明示実行のみ"]
+async fn 実際のffmpegで別の音声どうしならズレを提案しない() {
+    let tools = tools();
+    let dir = tempfile::tempdir().unwrap();
+    let original = original_opus(&tools, dir.path(), 7);
+    let unrelated = remixed_wav(&tools, dir.path(), 8, "anull", 48_000);
+    let runner = Runner::new(tools.clone());
+
+    assert_eq!(
+        estimate_offset(&runner, &original, &unrelated)
+            .await
+            .unwrap(),
+        None
+    );
 }
