@@ -174,9 +174,12 @@ export component AlignScreen inherits ScreenCard {
     }
 
     // 試聴の操作（操作の行の中央）: 再生・停止、混ぜ具合、左右に分ける
+    // 幅を中身に合わせて固定する。固定しないと右端まで伸び、最後の「左右に分ける」が残りの幅を
+    // 占めて、その下にある「自動で合わせる」を押せなくなる
     preview-row := HorizontalLayout {
-        x: (root.width - self.preferred-width) / 2;
+        x: (root.width - self.width) / 2;
         y: Theme.top-area;
+        width: self.preferred-width;
         height: root.row-height;
         spacing: 8px;
         PillButton {
@@ -202,6 +205,7 @@ export component AlignScreen inherits ScreenCard {
             vertical-alignment: center;
         }
         CheckBox {
+            horizontal-stretch: 0;
             text: @tr("align.preview.split");
             checked <=> root.preview-split;
         }
