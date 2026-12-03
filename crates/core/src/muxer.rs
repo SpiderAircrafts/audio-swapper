@@ -131,10 +131,17 @@ pub(crate) fn audio_shift_filters(offset_samples: i64) -> Vec<String> {
     if offset_samples == 0 {
         return Vec::new();
     }
-    vec![
-        format!("aresample={RECOMMENDED_SAMPLE_RATE}"),
-        format!("adelay=delays={offset_samples}S:all=1"),
-    ]
+    let resample = format!("aresample={RECOMMENDED_SAMPLE_RATE}");
+    if offset_samples > 0 {
+        vec![resample, format!("adelay=delays={offset_samples}S:all=1")]
+    } else {
+        // 切り捨てた後の時刻を0から数え直し、続く切り捨て・無音補完の基準をずらさない
+        vec![
+            resample,
+            format!("atrim=start_sample={}", offset_samples.unsigned_abs()),
+            "asetpts=PTS-STARTPTS".into(),
+        ]
+    }
 }
 
 /// 結合に使うファイルのパス。
@@ -429,6 +436,38 @@ mod tests {
             &[
                 "-af",
                 "aresample=48000,adelay=delays=60000S:all=1,atrim=end=10,apad=whole_dur=10"
+            ]
+        ));
+    }
+
+    #[test]
+    fn 音源を早める量があれば48khzにしてから先頭をその標本数だけ切り捨てる() {
+        // 切り捨てた後の時刻を0から数え直し、続く映像の長さでの切り捨て・無音補完をずらさない
+        let plan = plan_output(&source(2560, 1440, 8), &with_offset(-480));
+
+        let args = args_of(&plan);
+
+        assert!(contains_seq(
+            &args,
+            &[
+                "-af",
+                "aresample=48000,atrim=start_sample=480,asetpts=PTS-STARTPTS,atrim=end=10,apad=whole_dur=10"
+            ]
+        ));
+    }
+
+    #[test]
+    fn 音声ゲインと音源のずらしがあれば音量を下げてからずらす() {
+        let mut plan = plan_output(&source(2560, 1440, 8), &with_offset(60_000));
+        plan.audio_gain_db = -4.25;
+
+        let args = args_of(&plan);
+
+        assert!(contains_seq(
+            &args,
+            &[
+                "-af",
+                "volume=-4.25dB,aresample=48000,adelay=delays=60000S:all=1,atrim=end=10,apad=whole_dur=10"
             ]
         ));
     }
