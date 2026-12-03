@@ -20,7 +20,7 @@ use crate::progress::{FfmpegProgress, ProgressParser};
 use crate::thumbnail::thumbnail_args;
 use crate::waveform::{decode_args, decode_head_args, decode_range_args, samples_from_f32le};
 use crate::ytdlp::{
-    DownloadProgress, VideoInfo, download_args, find_downloaded_file, info_args,
+    DownloadProgress, DownloadSource, VideoInfo, download_args, find_downloaded_file, info_args,
     parse_download_progress, parse_video_info,
 };
 
@@ -51,12 +51,12 @@ impl Runner {
     /// 保存先のパスを返す。
     pub async fn download_video(
         &self,
-        url: &str,
+        source: DownloadSource<'_>,
         format_id: &str,
         out_dir: &Path,
         mut on_progress: impl FnMut(DownloadProgress),
     ) -> Result<PathBuf, Error> {
-        let args = download_args(&self.tools, url, format_id, out_dir);
+        let args = download_args(&self.tools, source, format_id, out_dir);
         self.run_streaming(Tool::YtDlp, args, |line| {
             if let Some(progress) = parse_download_progress(line) {
                 on_progress(progress);

@@ -26,10 +26,25 @@ fn isolation_args(tools: &Toolset) -> Vec<OsString> {
     ]
 }
 
-/// 選んだフォーマットの映像を `out_dir` へダウンロードする yt-dlp の引数を組み立てる。
+/// ダウンロードする動画の指定のしかた。
+#[derive(Debug, Clone, Copy)]
+pub enum DownloadSource<'a> {
+    /// URL から動画情報を取得し直す
+    Url(&'a str),
+    /// 取得済みの動画情報（`-J` の出力を保存したファイル）を使う。動画情報の取得し直し
+    /// （約3秒）と、取得直後に求められる待ち（約5秒。取得から時間がたっていれば無い）を省ける
+    InfoJson(&'a Path),
+}
+
+/// 選んだフォーマットを `out_dir` へダウンロードする yt-dlp の引数を組み立てる。
 ///
 /// 保存先は [`find_downloaded_file`] で探す。
-pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path) -> Vec<OsString> {
+pub fn download_args(
+    tools: &Toolset,
+    source: DownloadSource,
+    format_id: &str,
+    out_dir: &Path,
+) -> Vec<OsString> {
     let mut args = isolation_args(tools);
     args.extend([
         "--no-playlist".into(),
@@ -44,8 +59,11 @@ pub fn download_args(tools: &Toolset, url: &str, format_id: &str, out_dir: &Path
             "download:{PROGRESS_MARKER} %(progress.downloaded_bytes)s %(progress.total_bytes)s %(progress.total_bytes_estimate)s"
         )
         .into(),
-        url.into(),
     ]);
+    match source {
+        DownloadSource::Url(url) => args.push(url.into()),
+        DownloadSource::InfoJson(path) => args.extend(["--load-info-json".into(), path.into()]),
+    }
     args
 }
 
@@ -119,6 +137,8 @@ pub struct VideoInfo {
     /// 動画の長さ（秒）
     pub duration: Option<f64>,
     pub formats: Vec<Format>,
+    /// 取得したそのままの内容（`-J` の出力）。ダウンロード時に yt-dlp へ渡して取得し直しを省く
+    pub source_json: String,
 }
 
 /// `yt-dlp -J` の JSON のうち読み取る項目。
@@ -142,6 +162,7 @@ pub fn parse_video_info(json: &str) -> Result<VideoInfo, serde_json::Error> {
         channel: raw.channel.or(raw.uploader),
         duration: raw.duration,
         formats: raw.formats,
+        source_json: json.to_string(),
     })
 }
 
@@ -627,7 +648,12 @@ mod tests {
         let tools = Toolset::new("bin");
         let out_dir = std::path::Path::new("work");
 
-        let args = strings(&download_args(&tools, URL, "701", out_dir));
+        let args = strings(&download_args(
+            &tools,
+            DownloadSource::Url(URL),
+            "701",
+            out_dir,
+        ));
 
         let deno = format!("deno:{}", tools.path(Tool::Deno).display());
         let template = format!("{}", out_dir.join("video.%(ext)s").display());
@@ -649,12 +675,49 @@ mod tests {
     }
 
     #[test]
+    fn 取得済みの動画情報があればそれを渡し_取得し直しを省く() {
+        // 動画情報の取得し直し（約3秒）と、取得直後に求められる待ち（約5秒）を省くため
+        let tools = Toolset::new("bin");
+        let info = std::path::Path::new("work/info.json");
+
+        let args = strings(&download_args(
+            &tools,
+            DownloadSource::InfoJson(info),
+            "701",
+            std::path::Path::new("work"),
+        ));
+
+        let info = info.display().to_string();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--load-info-json", info.as_str()]),
+            "{args:?}"
+        );
+        assert!(!args.contains(&URL.to_string()), "{args:?}");
+    }
+
+    #[test]
+    fn 動画情報は取得したそのままの内容も持つ() {
+        // ダウンロード時に yt-dlp へそのまま渡すため
+        let json = r#"{"id": "x", "title": "t", "formats": []}"#;
+
+        let info = parse_video_info(json).unwrap();
+
+        assert_eq!(info.source_json, json);
+    }
+
+    #[test]
     fn 保存先のパスに含まれる百分率記号はテンプレート記法として解釈させない() {
         // yt-dlp の出力テンプレートでは % が置換記法の開始になるため %% へエスケープする
         let tools = Toolset::new("bin");
         let out_dir = std::path::Path::new("100%_work");
 
-        let args = strings(&download_args(&tools, URL, "701", out_dir));
+        let args = strings(&download_args(
+            &tools,
+            DownloadSource::Url(URL),
+            "701",
+            out_dir,
+        ));
 
         let expected = format!(
             "{}",

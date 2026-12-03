@@ -12,7 +12,9 @@ use crate::naming::file_stem_from_title;
 use crate::probe::{AudioWarning, RECOMMENDED_SAMPLE_RATE, audio_warnings};
 use crate::runner::Runner;
 use crate::waveform::{PEAKS_PER_SEC, WAVEFORM_SAMPLE_RATE, peaks};
-use crate::ytdlp::{StreamSource, VideoInfo, select_audio, select_best_video};
+use crate::ytdlp::{
+    DownloadProgress, DownloadSource, StreamSource, VideoInfo, select_audio, select_best_video,
+};
 
 /// 処理の進行状況の通知。
 #[derive(Debug, Clone, PartialEq)]
@@ -91,15 +93,21 @@ pub async fn swap_audio_with_info(
     on_event(Event::Downloading { fraction: None });
     // ダウンロードした映像は結合後に不要なため、一時ディレクトリごと破棄する
     let work_dir = tempfile::tempdir().map_err(Error::WorkDir)?;
-    let video = runner
-        .download_video(url, &format.format_id, work_dir.path(), |progress| {
+    let video = download_format(
+        runner,
+        url,
+        info,
+        &format.format_id,
+        work_dir.path(),
+        |progress| {
             let fraction = progress
                 .total
                 .filter(|&total| total > 0)
                 .map(|total| (progress.downloaded as f64 / total as f64).min(1.0));
             on_event(Event::Downloading { fraction });
-        })
-        .await?;
+        },
+    )
+    .await?;
 
     let stem = file_stem_from_title(&info.title);
     mux_local(
@@ -301,8 +309,36 @@ pub async fn download_reference_audio(
     let Some(format) = select_audio(&info.formats) else {
         return Ok(None);
     };
-    let path = runner
-        .download_video(url, &format.format_id, dir, |_| {})
-        .await?;
+    let path = download_format(runner, url, info, &format.format_id, dir, |_| {}).await?;
     Ok(Some(path))
+}
+
+/// 選んだフォーマットを `dir` へダウンロードする。
+///
+/// 取得済みの動画情報を yt-dlp へ渡し、動画情報の取得し直し（約3秒）と取得直後に求められる
+/// 待ち（約5秒）を省く。動画情報の取得から時間がたちすぎてダウンロード先の URL が切れている
+/// 場合などに備え、失敗したら URL から取得し直してもう一度ダウンロードする
+async fn download_format(
+    runner: &Runner,
+    url: &str,
+    info: &VideoInfo,
+    format_id: &str,
+    dir: &Path,
+    mut on_progress: impl FnMut(DownloadProgress),
+) -> Result<PathBuf, Error> {
+    if !info.source_json.is_empty() {
+        let info_json = dir.join("info.json");
+        if std::fs::write(&info_json, &info.source_json).is_ok() {
+            let source = DownloadSource::InfoJson(&info_json);
+            if let Ok(path) = runner
+                .download_video(source, format_id, dir, &mut on_progress)
+                .await
+            {
+                return Ok(path);
+            }
+        }
+    }
+    runner
+        .download_video(DownloadSource::Url(url), format_id, dir, on_progress)
+        .await
 }
