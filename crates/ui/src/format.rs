@@ -2,7 +2,7 @@
 //!
 //! デスクトップ版の画面の表記に合わせ、英数字と日本語の間に空白を入れない。
 
-use audio_swapper_service::{AudioPreview, VideoPreview};
+use audio_swapper_service::{AudioPreview, JobEvent, ToolsEvent, VideoPreview};
 
 /// 長さ（秒）を `mm:ss`（1時間以上は `h:mm:ss`）で表す。秒未満は切り捨てる
 pub fn duration(secs: f64) -> String {
@@ -56,6 +56,28 @@ pub fn video_meta(video: &VideoPreview) -> String {
 /// 音源の情報（長さ・大きさ）を1行にまとめる
 pub fn audio_meta(audio: &AudioPreview) -> String {
     [duration(audio.duration_secs), size(audio.size_bytes)].join(SEPARATOR)
+}
+
+/// 作成中画面に表示する段階の文言。段階を表さない通知（警告など）では `None`
+pub fn job_status(event: &JobEvent) -> Option<String> {
+    let text = match event {
+        JobEvent::FetchingInfo => "動画の情報を取得中…",
+        JobEvent::Downloading { .. } => "映像をダウンロード中…",
+        JobEvent::Analyzing => "映像と音源を解析中…",
+        JobEvent::MeasuringLoudness => "音量を測定中…",
+        JobEvent::Muxing { .. } => "映像と音源を結合中…",
+        JobEvent::VideoSelected(_) | JobEvent::Warning(_) => return None,
+    };
+    Some(text.to_string())
+}
+
+/// 準備中画面に表示する段階の文言。段階を表さない通知では `None`
+pub fn tools_status(event: &ToolsEvent) -> Option<String> {
+    match event {
+        ToolsEvent::Checking => Some("外部ツールを確認中…".to_string()),
+        ToolsEvent::Downloading { name } => Some(format!("{name}をダウンロード中…")),
+        ToolsEvent::Planned { .. } | ToolsEvent::Progress { .. } => None,
+    }
 }
 
 #[cfg(test)]
@@ -120,5 +142,57 @@ mod tests {
         };
 
         assert_eq!(audio_meta(&preview), "00:40 · 8.42MB");
+    }
+
+    #[test]
+    fn 作成中の段階を表す文言() {
+        assert_eq!(
+            job_status(&JobEvent::FetchingInfo).as_deref(),
+            Some("動画の情報を取得中…")
+        );
+        assert_eq!(
+            job_status(&JobEvent::Downloading {
+                fraction: Some(0.3)
+            })
+            .as_deref(),
+            Some("映像をダウンロード中…")
+        );
+        assert_eq!(
+            job_status(&JobEvent::Analyzing).as_deref(),
+            Some("映像と音源を解析中…")
+        );
+        assert_eq!(
+            job_status(&JobEvent::MeasuringLoudness).as_deref(),
+            Some("音量を測定中…")
+        );
+        assert_eq!(
+            job_status(&JobEvent::Muxing { fraction: 0.5 }).as_deref(),
+            Some("映像と音源を結合中…")
+        );
+    }
+
+    #[test]
+    fn 段階以外の通知では文言を変えない() {
+        assert_eq!(
+            job_status(&JobEvent::Warning(
+                audio_swapper_service::JobWarning::MuxedFallback
+            )),
+            None
+        );
+    }
+
+    #[test]
+    fn 準備中の段階を表す文言は英数字と日本語の間に空白を入れない() {
+        assert_eq!(
+            tools_status(&ToolsEvent::Checking).as_deref(),
+            Some("外部ツールを確認中…")
+        );
+        assert_eq!(
+            tools_status(&ToolsEvent::Downloading {
+                name: "ffmpeg".into()
+            })
+            .as_deref(),
+            Some("ffmpegをダウンロード中…")
+        );
     }
 }
