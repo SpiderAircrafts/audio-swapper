@@ -78,7 +78,7 @@ component ProgressScreen inherits ScreenCard {
 }
 
 export component PreparingScreen inherits ProgressScreen {
-    heading: "準備中…";
+    heading: @tr("preparing.heading");
 }
 
 // カードの右上に置く ✕（取り消し）。記号は図形で描く
@@ -117,7 +117,7 @@ component SectionLabel inherits HorizontalLayout {
 
 // 入力画面：URL と音源を指定する
 export component InputScreen inherits ScreenCard {
-    title: "URLと音源";
+    title: @tr("input.title");
 
     in-out property <string> url-text;
     // 動画情報: 0=未取得 1=取得中 2=取得済み 3=失敗
@@ -161,7 +161,7 @@ export component InputScreen inherits ScreenCard {
         HorizontalLayout {
             height: root.content-height * 0.4;
             spacing: root.label-gap;
-            SectionLabel { icon: 0; accent: Theme.accent-url; text: "URL"; }
+            SectionLabel { icon: 0; accent: Theme.accent-url; text: @tr("input.url.label"); }
             // 入力欄と動画情報カードは、カードが出るときに入力欄を 800ms かけて押し上げ、
             // 開始 500ms 後から 400ms かけてカードをフェードインさせる
             url-column := Rectangle {
@@ -199,7 +199,7 @@ export component InputScreen inherits ScreenCard {
                         if root.url-text == "": Text {
                             y: 4px;
                             height: 28px;
-                            text: "https://youtu.be/… または動画URLを貼り付け";
+                            text: @tr("input.url.placeholder");
                             color: Theme.text-faint;
                             font-size: 16px;
                             vertical-alignment: center;
@@ -212,13 +212,13 @@ export component InputScreen inherits ScreenCard {
                     }
                     if root.url-text != "" && root.video-state == 0: PillButton {
                         horizontal-stretch: 0;
-                        text: "確定";
+                        text: @tr("input.url.confirm");
                         clicked => { root.url-confirmed(root.url-text); }
                     }
                     PillButton {
                         horizontal-stretch: 0;
                         icon: 3;
-                        text: "貼付";
+                        text: @tr("input.url.paste");
                         clicked => { root.paste-requested(); }
                     }
                 }
@@ -255,7 +255,7 @@ export component InputScreen inherits ScreenCard {
                             alignment: center;
                             spacing: 2px;
                             Text {
-                                text: root.video-state == 1 ? "動画の情報を取得中…" : root.video-title;
+                                text: root.video-state == 1 ? @tr("input.video.loading") : root.video-title;
                                 color: Theme.text;
                                 font-size: 15px;
                                 font-weight: 600;
@@ -287,7 +287,7 @@ export component InputScreen inherits ScreenCard {
         HorizontalLayout {
             height: root.content-height * 0.4;
             spacing: root.label-gap;
-            SectionLabel { icon: 1; accent: Theme.accent-audio; text: "音源"; }
+            SectionLabel { icon: 1; accent: Theme.accent-audio; text: @tr("input.audio.label"); }
             VerticalLayout {
                 alignment: center;
                 if root.audio-state == 0: Rectangle {
@@ -299,12 +299,12 @@ export component InputScreen inherits ScreenCard {
                     VerticalLayout {
                         alignment: center;
                         spacing: 10px;
-                        Text { text: "ここにドロップ"; color: Theme.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
+                        Text { text: @tr("input.audio.drop"); color: Theme.text; font-size: 16px; font-weight: 600; horizontal-alignment: center; }
                         HorizontalLayout {
                             alignment: center;
-                            PillButton { text: "ファイルを選択"; clicked => { root.choose-audio(); } }
+                            PillButton { text: @tr("input.audio.choose"); clicked => { root.choose-audio(); } }
                         }
-                        Text { text: "WAV（48kHz／24bit）推奨"; color: Theme.text-faint; font-size: Theme.small-size; horizontal-alignment: center; }
+                        Text { text: @tr("input.audio.recommended"); color: Theme.text-faint; font-size: Theme.small-size; horizontal-alignment: center; }
                     }
                 }
                 // 音源カード（右上の ✕ で取り消す。差し替えは ✕ のあと改めて指定する）
@@ -329,7 +329,7 @@ export component InputScreen inherits ScreenCard {
                             spacing: 2px;
                             Text { text: root.audio-name; color: Theme.text; font-size: 15px; font-weight: 600; overflow: elide; }
                             Text {
-                                text: root.audio-state == 1 ? "解析中…" : root.audio-meta;
+                                text: root.audio-state == 1 ? @tr("input.audio.analyzing") : root.audio-meta;
                                 color: root.audio-state == 3 ? Theme.error : Theme.text-dim;
                                 font-size: Theme.small-size;
                                 overflow: elide;
@@ -361,8 +361,8 @@ export component InputScreen inherits ScreenCard {
                 }
                 VerticalLayout {
                     alignment: center;
-                    Text { text: "1440pにアップスケール"; color: Theme.text; font-size: Theme.body-size; }
-                    Text { text: "1080p以下の映像を拡大します（ファイルが大きくなります）"; color: Theme.text-faint; font-size: Theme.small-size; }
+                    Text { text: @tr("input.upscale.label"); color: Theme.text; font-size: Theme.body-size; }
+                    Text { text: @tr("input.upscale.description"); color: Theme.text-faint; font-size: Theme.small-size; }
                 }
             }
         }
@@ -371,7 +371,7 @@ export component InputScreen inherits ScreenCard {
 
 // 作成中の画面。画面にマウスを乗せると右上にキャンセルを出す
 export component CreatingScreen inherits ProgressScreen {
-    heading: "作成中…";
+    heading: @tr("creating.heading");
     callback cancel();
 
     hover := TouchArea { }
@@ -400,7 +400,7 @@ export component CreatingScreen inherits ProgressScreen {
                 commands: "M 1 1 L 9 9 M 9 1 L 1 9";
             }
             Text {
-                text: "キャンセル";
+                text: @tr("creating.cancel");
                 color: Theme.text;
                 font-size: Theme.small-size;
                 vertical-alignment: center;
@@ -413,7 +413,7 @@ export component CreatingScreen inherits ProgressScreen {
 // 完了画面：サムネイルをクリックで既定のプレーヤー、ドラッグでアプリ外へ
 export component DoneScreen inherits ScreenCard {
     // 見出しは入力画面と同じくタイトルの位置に置く
-    title: "合成完了";
+    title: @tr("done.title");
     in property <string> output-name;
     in property <string> output-meta;
     in property <image> thumbnail;
@@ -472,7 +472,7 @@ export component DoneScreen inherits ScreenCard {
             overflow: elide;
         }
         Text {
-            text: root.output-meta + "　・　クリックで再生／ドラッグでエクスプローラーやブラウザへ";
+            text: @tr("done.hint {0}", root.output-meta);
             color: Theme.text-dim;
             font-size: Theme.small-size;
             horizontal-alignment: center;
@@ -481,7 +481,7 @@ export component DoneScreen inherits ScreenCard {
         Rectangle { height: 28px; }
         HorizontalLayout {
             alignment: center;
-            PillButton { icon: 2; text: "新しく作る"; font-size: 16px; clicked => { root.new-job(); } }
+            PillButton { icon: 2; text: @tr("done.new-job"); font-size: 16px; clicked => { root.new-job(); } }
         }
     }
 }

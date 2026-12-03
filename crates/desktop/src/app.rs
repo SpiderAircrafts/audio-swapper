@@ -13,6 +13,10 @@ use crate::{platform, window};
 /// 画面を組み立て、`service` をつないで起動する（ウィンドウを閉じるまで戻らない）
 pub fn run<S: MuxerService + 'static>(service: S) -> Result<(), slint::PlatformError> {
     let app = AppWindow::new()?;
+    // 画面の文言は翻訳ファイルに集約しているため、言語を選ばないと管理用のキーが表示される。
+    // 当面は日本語のみ
+    slint::select_bundled_translation("ja")
+        .map_err(|e| slint::PlatformError::Other(format!("文言を読み込めません: {e}")))?;
     window::setup(&app);
     let controller = Controller::new(&app, service);
     platform::setup(&app, &controller);

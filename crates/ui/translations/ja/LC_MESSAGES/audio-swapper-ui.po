@@ -1,0 +1,71 @@
+# audio-swapper のデスクトップ版の画面の文言（日本語）。
+#
+# 画面の定義（.slint）とコードには管理用のキーだけを書き、実際の文言はこのファイルに集約する。
+# 値を差し込む文言は、キーの末尾に {0} {1} … を付け、msgstr の同じ記号の位置に差し込む。
+# 画面の表記に合わせ、英数字と日本語の間に空白を入れない。
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+# ---- 準備中 ----
+msgid "preparing.heading"
+msgstr "準備中…"
+
+# ---- 入力 ----
+msgid "input.title"
+msgstr "URLと音源"
+
+msgid "input.url.label"
+msgstr "URL"
+
+msgid "input.url.placeholder"
+msgstr "https://youtu.be/… または動画URLを貼り付け"
+
+msgid "input.url.confirm"
+msgstr "確定"
+
+msgid "input.url.paste"
+msgstr "貼付"
+
+msgid "input.video.loading"
+msgstr "動画の情報を取得中…"
+
+msgid "input.audio.label"
+msgstr "音源"
+
+msgid "input.audio.drop"
+msgstr "ここにドロップ"
+
+msgid "input.audio.choose"
+msgstr "ファイルを選択"
+
+msgid "input.audio.recommended"
+msgstr "WAV（48kHz／24bit）推奨"
+
+msgid "input.audio.analyzing"
+msgstr "解析中…"
+
+msgid "input.upscale.label"
+msgstr "1440pにアップスケール"
+
+msgid "input.upscale.description"
+msgstr "1080p以下の映像を拡大します（ファイルが大きくなります）"
+
+# ---- 作成中 ----
+msgid "creating.heading"
+msgstr "作成中…"
+
+msgid "creating.cancel"
+msgstr "キャンセル"
+
+# ---- 完了 ----
+msgid "done.title"
+msgstr "合成完了"
+
+# {0}: 成果物の大きさなど
+msgid "done.hint {0}"
+msgstr "{0}　・　クリックで再生／ドラッグでエクスプローラーやブラウザへ"
+
+msgid "done.new-job"
+msgstr "新しく作る"
