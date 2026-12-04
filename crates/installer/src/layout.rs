@@ -2,8 +2,10 @@
 
 use std::path::{Path, PathBuf};
 
-/// アプリ名（インストール先・利用者のデータのフォルダ名、ショートカット名）
+/// アプリの識別名（利用者のデータのフォルダ名など。画面には出さない）
 pub const APP_NAME: &str = "audio-swapper";
+/// 画面に見せる名前（インストール先のフォルダ・ショートカット・「インストールされているアプリ」）
+pub const DISPLAY_NAME: &str = "Audio Swapper";
 /// アプリ本体
 pub const APP_EXE: &str = "audio-swapper.exe";
 /// アンインストーラー
@@ -26,12 +28,12 @@ pub enum RegValue {
 
 /// インストール先（`program_files` は Program Files のフォルダ）
 pub fn install_dir(program_files: &Path) -> PathBuf {
-    program_files.join(APP_NAME)
+    program_files.join(DISPLAY_NAME)
 }
 
 /// ショートカットのファイル（`dir` はスタートメニューやデスクトップのフォルダ）
 pub fn shortcut(dir: &Path) -> PathBuf {
-    dir.join(format!("{APP_NAME}.lnk"))
+    dir.join(format!("{DISPLAY_NAME}.lnk"))
 }
 
 /// 「インストールされているアプリ」に登録する内容（`size_bytes` はインストールしたファイルの合計）
@@ -44,7 +46,7 @@ pub fn uninstall_entry(
     let app = install_dir.join(APP_EXE).display().to_string();
     let uninstall = install_dir.join(UNINSTALL_EXE).display().to_string();
     vec![
-        ("DisplayName", text(APP_NAME.into())),
+        ("DisplayName", text(DISPLAY_NAME.into())),
         ("DisplayVersion", text(version.into())),
         ("Publisher", text("SpiderAircrafts".into())),
         ("DisplayIcon", text(format!("{app},0"))),
@@ -68,16 +70,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn インストール先はprogram_filesの下のアプリ名のフォルダ() {
+    fn インストール先はprogram_filesの下の表示名のフォルダ() {
+        // スタートメニューや「インストールされているアプリ」の名前とそろえる
         assert_eq!(
             install_dir(Path::new(r"C:\Program Files")),
-            Path::new(r"C:\Program Files").join("audio-swapper")
+            Path::new(r"C:\Program Files").join("Audio Swapper")
         );
     }
 
     #[test]
     fn 登録内容に名前_版_発行者_アイコン_場所_アンインストールの方法_大きさを入れる() {
-        let dir = Path::new(r"C:\Program Files\audio-swapper");
+        let dir = Path::new(r"C:\Program Files\Audio Swapper");
 
         let entry = uninstall_entry("0.5.0", dir, 30_000_000);
 
@@ -91,7 +94,7 @@ mod tests {
         let uninstall = dir.join("uninstall.exe").display().to_string();
         assert_eq!(
             text("DisplayName"),
-            Some(RegValue::Text("audio-swapper".into()))
+            Some(RegValue::Text("Audio Swapper".into()))
         );
         assert_eq!(text("DisplayVersion"), Some(RegValue::Text("0.5.0".into())));
         assert_eq!(
@@ -119,10 +122,10 @@ mod tests {
     }
 
     #[test]
-    fn ショートカットはアプリ名のlnk() {
+    fn ショートカットは表示名のlnk() {
         assert_eq!(
             shortcut(Path::new("desk")),
-            Path::new("desk").join("audio-swapper.lnk")
+            Path::new("desk").join("Audio Swapper.lnk")
         );
     }
 }
