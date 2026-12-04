@@ -16,7 +16,7 @@ name = "audio-swapper-uninstall"
 path = "src/bin/uninstall.rs"
 
 [dependencies]
-zstd = "0.13"
+zstd = "0.14"
 slint = { workspace = true, features = ["unstable-winit-031"] }
 serde.workspace = true
 serde_json.workspace = true
@@ -26,7 +26,7 @@ winreg = "0.56"
 self-replace = "1"
 
 [target.'cfg(windows)'.dependencies.windows]
-version = "0.62"
+version = "0.101"
 features = [
     "Win32_Foundation",
     "Win32_Graphics_Gdi",
@@ -43,7 +43,7 @@ features = [
 tempfile.workspace = true
 
 [build-dependencies]
-zstd = "0.13"
+zstd = "0.14"
 slint-build.workspace = true
 resvg.workspace = true
 embed-resource.workspace = true

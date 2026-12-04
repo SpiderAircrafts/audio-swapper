@@ -18,7 +18,7 @@ thiserror = "2"
 version = "3"
 
 [workspace.dependencies.dirs]
-version = "6"
+version = "7"
 
 [workspace.dependencies.tokio]
 version = "1"
@@ -78,7 +78,7 @@ path = "crates/ui"
 # 実行ファイルのアイコン。ビルド時に SVG から .ico を作り、Windows のリソースとして組み込む。
 # resvg は Slint が使う版にそろえる（別の版を取得・ビルドしないように）
 [workspace.dependencies.resvg]
-version = "0.49"
+version = "0.50"
 default-features = false
 
 [workspace.dependencies.embed-resource]
