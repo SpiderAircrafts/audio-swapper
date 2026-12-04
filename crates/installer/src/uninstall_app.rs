@@ -23,7 +23,11 @@ pub const FROM_TEMP_FLAG: &str = "--from-temp";
 pub fn relaunch_from_temp() -> std::io::Result<bool> {
     let me = std::env::current_exe()?;
     let dir = install_dir()?;
-    if me.parent() != Some(dir.as_path()) {
+    // 「設定」から起動された場合などに大文字・小文字が違うことがあるため、区別せず比べる
+    let same = |a: &std::path::Path, b: &std::path::Path| {
+        a.to_string_lossy().to_lowercase() == b.to_string_lossy().to_lowercase()
+    };
+    if !me.parent().is_some_and(|parent| same(parent, &dir)) {
         return Ok(false);
     }
     let copy =
