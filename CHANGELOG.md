@@ -4,6 +4,8 @@
 
 ## [未リリース]
 
+## [0.5.0] - 2026-12-05
+
 ### 追加
 
 - デスクトップ版にアプリのアイコンを付けました。エクスプローラーやタスクバーで、既定のアイコンではなくこのアプリのアイコンが表示されます。
@@ -85,7 +87,8 @@
   - 1080p 以下の映像を 1440p へアップスケールできます（DNxHR / `.mov`、任意）。
   - 外部ツール（yt-dlp / ffmpeg / deno）を自動で取得・更新し、SHA-256 で検証します。
 
-[未リリース]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.4.0...HEAD
+[未リリース]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/SpiderAircrafts/audio-swapper/tree/v0.2.0
