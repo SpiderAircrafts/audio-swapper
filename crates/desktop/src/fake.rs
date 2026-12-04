@@ -203,7 +203,12 @@ impl MuxerService for FakeService {
                         .map(|n| n.to_string_lossy().into_owned())
                         .unwrap_or_default(),
                     duration_secs: 40.0,
-                    size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
+                    // 紹介用では、40 秒の 48kHz / 24bit ステレオの WAV の大きさにする
+                    size_bytes: if clean() {
+                        11_520_000
+                    } else {
+                        std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0)
+                    },
                     // 警告の表示と、ノーマライズを外せない状態（浮動小数点の音源）を確認できるようにする
                     warnings: if clean() {
                         Vec::new()
@@ -412,9 +417,22 @@ impl MuxerService for FakeService {
                 let dir = fake_dirs().output;
                 std::fs::create_dir_all(&dir)
                     .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
-                let path = dir.join("プレビュー_ダミー.mkv");
+                let name = if clean() {
+                    "Shibuya Neon Rain — Night Drive_20261205-213000.mkv"
+                } else {
+                    "プレビュー_ダミー.mkv"
+                };
+                let path = dir.join(name);
                 std::fs::write(&path, b"")
                     .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
+                if clean() {
+                    // 完了画面に出す大きさを、実際の動画らしくする（中身は書かずに長さだけ伸ばす）
+                    std::fs::File::options()
+                        .write(true)
+                        .open(&path)
+                        .and_then(|f| f.set_len(286_400_000))
+                        .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
+                }
                 Ok(JobOutput {
                     path,
                     thumbnail: fake_thumbnail(),
