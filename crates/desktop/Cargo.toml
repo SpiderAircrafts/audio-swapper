@@ -28,5 +28,9 @@ chrono.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 
+[build-dependencies]
+resvg.workspace = true
+embed-resource.workspace = true
+
 [dev-dependencies]
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time", "macros"] }
