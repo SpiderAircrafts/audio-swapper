@@ -6,5 +6,7 @@
 
 pub mod files;
 pub mod layout;
+#[cfg(windows)]
+pub mod os;
 pub mod payload;
 pub mod request;
