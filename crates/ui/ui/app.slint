@@ -2,10 +2,11 @@ import { Theme } from "theme.slint";
 import { WindowButton, NextArrow, Toast } from "widgets.slint";
 import { PreparingScreen, InputScreen, CreatingScreen, DoneScreen } from "screens.slint";
 import { AlignScreen } from "align.slint";
+import { AboutDialog, CacheDialog, CacheRow } from "dialogs.slint";
 import { Messages } from "messages.slint";
 import { Format } from "format.slint";
 
-export { Theme, Messages, Format }
+export { Theme, Messages, Format, CacheRow }
 
 // ウィンドウ端のサイズ変更領域。direction は実装側の ResizeDirection に対応
 component ResizeEdge inherits TouchArea {
@@ -75,7 +76,14 @@ export component AppWindow inherits Window {
     in property <image> thumbnail;
     in property <image> output-glow;
     in property <data-transfer> output-data;
-    // 画面下部の通知（0=エラー 1=警告）
+    // このアプリについて（版は実装側で入れる）
+    in property <string> app-version;
+    in-out property <bool> about-open;
+    // キャッシュの削除: 0=閉じている 1=調べている 2=調べ終えた 3=削除している
+    in-out property <int> cache-state;
+    in property <[CacheRow]> cache-rows;
+    in property <string> cache-total;
+    // 画面下部の通知（0=エラー 1=警告 2=完了）
     in-out property <string> toast-message;
     in property <int> toast-kind;
 
@@ -93,6 +101,9 @@ export component AppWindow inherits Window {
     callback cancel-job();
     callback open-output();
     callback new-job();
+    callback open-cache();
+    callback clear-cache();
+    callback open-url(string);
 
     // 窓操作（実装側で OS の機能を呼ぶ）
     callback start-move();
@@ -196,6 +207,8 @@ export component AppWindow inherits Window {
         choose-audio => { root.choose-audio(); }
         audio-dropped(data) => { root.audio-dropped(data); }
         audio-cleared => { root.audio-cleared(); }
+        open-cache => { root.open-cache(); }
+        open-about => { root.about-open = true; }
     }
     PreparingScreen {
         width: root.width;
@@ -224,6 +237,24 @@ export component AppWindow inherits Window {
             }
         }
         double-clicked => { root.maximized = !root.maximized; }
+    }
+
+    // ダイアログ（カードと窓操作ボタンの間に置き、窓操作ボタンは押せるままにする）
+    if root.about-open: AboutDialog {
+        width: root.width;
+        height: root.height;
+        version: root.app-version;
+        close => { root.about-open = false; }
+        open-url(url) => { root.open-url(url); }
+    }
+    if root.cache-state != 0: CacheDialog {
+        width: root.width;
+        height: root.height;
+        state: root.cache-state;
+        rows: root.cache-rows;
+        total: root.cache-total;
+        close => { root.cache-state = 0; }
+        execute => { root.clear-cache(); }
     }
 
     // 右上に余白を取って浮かせた窓操作ボタン

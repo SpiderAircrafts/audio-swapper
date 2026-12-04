@@ -8,8 +8,8 @@ use std::path::PathBuf;
 use std::rc::Rc;
 
 use audio_swapper_service::{
-    ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService, PreviewMix,
-    ServiceError, ToolsEvent, Waveform,
+    CacheEntry, CacheKind, ErrorKind, JobEvent, JobOptions, JobRequest, JobWarning, MuxerService,
+    PreviewMix, ServiceError, ToolsEvent, Waveform,
 };
 use slint::{ComponentHandle, JoinHandle, ModelRc, SharedString, VecModel};
 
@@ -19,7 +19,7 @@ use crate::format::{
 };
 use crate::progress::{JobProgress, ToolsProgress};
 use crate::waveform::{MAX_COLUMNS, columns, path_commands};
-use crate::{AppWindow, Format, Messages, Screen};
+use crate::{AppWindow, CacheRow, Format, Messages, Screen};
 
 /// 動画情報・音源の取得状態（画面の video-state / audio-state と対応）
 mod state {
@@ -166,6 +166,19 @@ impl<S: MuxerService + 'static> Controller<S> {
                 c.new_job();
             }
         });
+        let c = Rc::downgrade(&controller);
+        app.on_open_cache(move || {
+            if let Some(c) = c.upgrade() {
+                c.open_cache();
+            }
+        });
+        let c = Rc::downgrade(&controller);
+        app.on_clear_cache(move || {
+            if let Some(c) = c.upgrade() {
+                c.clear_cache();
+            }
+        });
+        app.set_app_version(env!("CARGO_PKG_VERSION").into());
         controller
     }
 
@@ -479,6 +492,66 @@ impl<S: MuxerService + 'static> Controller<S> {
         self.state.borrow_mut().align_tasks.push(task);
     }
 
+    /// キャッシュの削除のダイアログを開き、消すものの大きさを調べて出す
+    pub fn open_cache(self: &Rc<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        app.set_cache_state(cache::MEASURING);
+        let this = Rc::clone(self);
+        spawn(async move {
+            let result = this.service.cache_usage().await;
+            let Some(app) = this.app.upgrade() else {
+                return;
+            };
+            // 調べている間に閉じられていたら出さない
+            if app.get_cache_state() != cache::MEASURING {
+                return;
+            }
+            match result {
+                Ok(entries) => {
+                    let rows: Vec<CacheRow> = entries
+                        .iter()
+                        .map(|entry| CacheRow {
+                            kind: cache_kind_index(entry.kind),
+                            size: size(entry.bytes).into(),
+                        })
+                        .collect();
+                    app.set_cache_rows(ModelRc::new(VecModel::from(rows)));
+                    app.set_cache_total(size(total_bytes(&entries)).into());
+                    app.set_cache_state(cache::READY);
+                }
+                Err(e) => {
+                    app.set_cache_state(cache::CLOSED);
+                    show_toast(&app, ToastKind::Error, error_text(&app, &e));
+                }
+            }
+        });
+    }
+
+    /// キャッシュを削除する。終わったらダイアログを閉じて知らせる
+    pub fn clear_cache(self: &Rc<Self>) {
+        let Some(app) = self.app.upgrade() else {
+            return;
+        };
+        app.set_cache_state(cache::CLEARING);
+        let this = Rc::clone(self);
+        spawn(async move {
+            let result = this.service.clear_cache().await;
+            let Some(app) = this.app.upgrade() else {
+                return;
+            };
+            app.set_cache_state(cache::CLOSED);
+            match result {
+                Ok(_) => {
+                    let text = app.global::<Messages>().invoke_toast_cache_cleared();
+                    show_toast(&app, ToastKind::Success, text);
+                }
+                Err(e) => show_toast(&app, ToastKind::Error, error_text(&app, &e)),
+            }
+        });
+    }
+
     /// 入力画面へ戻る（位置合わせ画面）。合わせた状態は、動画と音源が同じなら残る
     pub fn back_to_input(self: &Rc<Self>) {
         self.stop_preview();
@@ -768,6 +841,29 @@ fn error_text(app: &AppWindow, error: &ServiceError) -> SharedString {
 enum ToastKind {
     Error = 0,
     Warning = 1,
+    Success = 2,
+}
+
+/// キャッシュの削除のダイアログの状態（画面の cache-state と対応）
+mod cache {
+    pub const CLOSED: i32 = 0;
+    pub const MEASURING: i32 = 1;
+    pub const READY: i32 = 2;
+    pub const CLEARING: i32 = 3;
+}
+
+/// キャッシュの種類を、画面の行の種類（CacheRow.kind）にする
+fn cache_kind_index(kind: CacheKind) -> i32 {
+    match kind {
+        CacheKind::Thumbnails => 0,
+        CacheKind::Work => 1,
+        CacheKind::YtDlp => 2,
+        CacheKind::Deno => 3,
+    }
+}
+
+fn total_bytes(entries: &[CacheEntry]) -> u64 {
+    entries.iter().map(|entry| entry.bytes).sum()
 }
 
 /// 画面下部に通知を出す。種類を先に設定してから文言を出す

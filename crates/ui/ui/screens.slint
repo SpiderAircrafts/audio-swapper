@@ -1,5 +1,5 @@
 import { Theme } from "theme.slint";
-import { PillButton, LabeledToggle, ProgressBackdrop, Wave } from "widgets.slint";
+import { PillButton, LabeledToggle, ProgressBackdrop, Wave, LinkButton } from "widgets.slint";
 
 // 画面1枚分のカード。上部にタイトル、その下にコンテンツを置く
 export component ScreenCard inherits Rectangle {
@@ -143,10 +143,14 @@ export component InputScreen inherits ScreenCard {
     callback choose-audio();
     callback audio-dropped(data-transfer);
     callback audio-cleared();
+    callback open-cache();
+    callback open-about();
 
     property <int> last-length: 0;
-    // タイトルと次へ矢印の領域を除いた高さを、URL:音源:オプション = 4:4:2 に分ける
-    property <length> content-height: root.height - Theme.top-area - Theme.bottom-area - 2px;
+    // URL の上の小さなリンクの行
+    property <length> links-height: 20px;
+    // タイトル・リンクの行・次へ矢印の領域を除いた高さを、URL:音源:オプション = 4:4:2 に分ける
+    property <length> content-height: root.height - Theme.top-area - root.links-height - Theme.bottom-area - 2px;
     property <length> label-gap: 24px;
 
     // 音源は画面のどこに落としても受け付ける
@@ -162,7 +166,16 @@ export component InputScreen inherits ScreenCard {
         x: Theme.side-padding;
         y: Theme.top-area;
         width: root.width - Theme.side-padding * 2;
-        height: root.content-height + 2px;
+        height: root.content-height + root.links-height + 2px;
+
+        // 右寄せの小さなリンク（キャッシュの削除・このアプリについて）
+        HorizontalLayout {
+            height: root.links-height;
+            alignment: end;
+            spacing: 20px;
+            LinkButton { text: @tr("input.link.cache"); clicked => { root.open-cache(); } }
+            LinkButton { text: @tr("input.link.about"); clicked => { root.open-about(); } }
+        }
 
         // URL（4割）。見出しと入力欄はそれぞれ区画の高さ方向の中央に置く
         HorizontalLayout {

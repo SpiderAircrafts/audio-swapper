@@ -1,6 +1,6 @@
 //! 環境に依存する操作（クリップボード・ファイル選択・既定のアプリで開く）を画面につなぐ。
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 
 use audio_swapper_service::MuxerService;
@@ -47,13 +47,20 @@ pub fn setup<S: MuxerService + 'static>(app: &AppWindow, controller: &Rc<Control
             .ok()
             .and_then(|mut paths| paths.next().map(PathBuf::from));
         if let Some(path) = path {
-            open_with_default_app(&path);
+            open_with_default_app(path.as_os_str());
+        }
+    });
+
+    // このアプリについての、入手元などのリンク。https 以外は開かない
+    app.on_open_url(|url| {
+        if url.starts_with("https://") {
+            open_with_default_app(std::ffi::OsStr::new(url.as_str()));
         }
     });
 }
 
-/// 既定のアプリ（動画プレーヤー）で開く
-fn open_with_default_app(path: &Path) {
+/// 既定のアプリ（動画プレーヤー・ブラウザ）で開く
+fn open_with_default_app(path: &std::ffi::OsStr) {
     #[cfg(windows)]
     let result = std::process::Command::new("explorer").arg(path).spawn();
     #[cfg(not(windows))]

@@ -1,0 +1,237 @@
+// 画面の上に重ねるダイアログ（このアプリについて・キャッシュの削除）
+import { AboutSlint } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+import { PillButton, LinkButton, Spinner } from "widgets.slint";
+
+// キャッシュの1行（kind: 0=サムネイル 1=作業中のもの 2=yt-dlp 3=deno）
+export struct CacheRow {
+    kind: int,
+    size: string,
+}
+
+// 後ろの画面を暗くして、中央に本体を置く。覆いをクリックすると閉じる（closable のときだけ）
+component DialogFrame inherits Rectangle {
+    in property <string> title;
+    in property <bool> closable: true;
+    in property <length> panel-width: 440px;
+    callback close;
+
+    background: Theme.dialog-backdrop;
+    TouchArea {
+        clicked => {
+            if (root.closable) {
+                root.close();
+            }
+        }
+    }
+    panel := Rectangle {
+        width: min(root.panel-width, root.width - 48px);
+        height: min(body.preferred-height, root.height - 48px);
+        x: (root.width - self.width) / 2;
+        y: (root.height - self.height) / 2;
+        background: Theme.dialog-bg;
+        border-radius: Theme.dialog-radius;
+        border-width: 1px;
+        border-color: Theme.border;
+        // 本体のクリックを覆いへ通さない（閉じないように）
+        TouchArea {}
+        body := VerticalLayout {
+            padding: 24px;
+            spacing: 14px;
+            if root.title != "": Text {
+                text: root.title;
+                color: Theme.text;
+                font-family: Theme.title-font;
+                font-weight: Theme.title-weight;
+                font-size: Theme.dialog-title-size;
+            }
+            @children
+        }
+    }
+}
+
+// キャッシュの削除。消すものと大きさを見せてから消す
+export component CacheDialog inherits DialogFrame {
+    // 1=調べている 2=調べ終えた 3=削除している
+    in property <int> state;
+    in property <[CacheRow]> rows;
+    in property <string> total;
+    callback execute;
+
+    title: @tr("cache.title");
+    closable: root.state != 3;
+
+    Text {
+        text: @tr("cache.description");
+        color: Theme.text-dim;
+        font-size: Theme.body-size;
+        wrap: word-wrap;
+    }
+    if root.state == 1: HorizontalLayout {
+        alignment: start;
+        spacing: 8px;
+        VerticalLayout { alignment: center; Spinner { tint: Theme.text-dim; } }
+        Text { text: @tr("cache.measuring"); color: Theme.text-dim; font-size: Theme.body-size; }
+    }
+    if root.state != 1: VerticalLayout {
+        spacing: 8px;
+        for row in root.rows: HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: row.kind == 0 ? @tr("cache.kind.thumbnails")
+                    : row.kind == 1 ? @tr("cache.kind.work")
+                    : row.kind == 2 ? @tr("cache.kind.yt-dlp")
+                    : @tr("cache.kind.deno");
+                color: Theme.text;
+                font-size: Theme.body-size;
+            }
+            Text {
+                text: row.size;
+                color: Theme.text;
+                font-family: Theme.mono-font;
+                font-size: Theme.body-size;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+        Rectangle { height: 1px; background: Theme.divider; }
+        HorizontalLayout {
+            Text {
+                horizontal-stretch: 1;
+                text: @tr("cache.total");
+                color: Theme.text;
+                font-size: Theme.body-size;
+                font-weight: 700;
+            }
+            Text {
+                text: root.total;
+                color: Theme.text;
+                font-family: Theme.mono-font;
+                font-size: Theme.body-size;
+                font-weight: 700;
+                horizontal-alignment: right;
+                vertical-alignment: center;
+            }
+        }
+    }
+    HorizontalLayout {
+        alignment: end;
+        spacing: 8px;
+        padding-top: 4px;
+        PillButton {
+            text: @tr("cache.cancel");
+            enabled: root.state != 3;
+            clicked => { root.close(); }
+        }
+        PillButton {
+            text: @tr("cache.execute");
+            outlined: true;
+            text-color: Theme.error;
+            enabled: root.state == 2;
+            busy: root.state == 3;
+            clicked => { root.execute(); }
+        }
+    }
+}
+
+// 外部ツールの1行（名前は入手元へのリンク）
+component ToolRow inherits HorizontalLayout {
+    in property <string> name;
+    in property <string> url;
+    in property <string> license;
+    callback open-url(string);
+    LinkButton {
+        text: root.name;
+        font-size: Theme.body-size;
+        text-color: Theme.text;
+        clicked => { root.open-url(root.url); }
+    }
+    Rectangle { horizontal-stretch: 1; }
+    Text { text: root.license; color: Theme.text-dim; font-size: Theme.body-size; }
+}
+
+// このアプリについて。名前・版・ライセンス・外部ツール・免責事項と、Slint の表示（ライセンスの条件）
+export component AboutDialog inherits DialogFrame {
+    in property <string> version;
+    callback open-url(string);
+
+    panel-width: 480px;
+
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        Image {
+            source: @image-url("../../../assets/icon/icon.svg");
+            width: 56px;
+            height: 56px;
+        }
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            Text {
+                text: "audio-swapper";
+                color: Theme.text;
+                font-family: Theme.title-font;
+                font-weight: Theme.title-weight;
+                font-size: Theme.dialog-title-size;
+            }
+            Text {
+                text: @tr("about.version {0}", root.version);
+                color: Theme.text-dim;
+                font-family: Theme.mono-font;
+                font-size: Theme.small-size;
+            }
+        }
+    }
+    Text {
+        text: @tr("about.description");
+        color: Theme.text;
+        font-size: Theme.body-size;
+        wrap: word-wrap;
+    }
+    HorizontalLayout {
+        spacing: 16px;
+        alignment: start;
+        Text { text: @tr("about.license"); color: Theme.text-dim; font-size: Theme.body-size; }
+        LinkButton {
+            text: @tr("about.source");
+            font-size: Theme.body-size;
+            clicked => { root.open-url("https://github.com/SpiderAircrafts/audio-swapper"); }
+        }
+    }
+    Rectangle { height: 1px; background: Theme.divider; }
+    VerticalLayout {
+        spacing: 6px;
+        Text { text: @tr("about.tools.heading"); color: Theme.text; font-size: Theme.body-size; font-weight: 700; }
+        ToolRow {
+            name: "yt-dlp";
+            url: "https://github.com/yt-dlp/yt-dlp";
+            license: "Unlicense";
+            open-url(url) => { root.open-url(url); }
+        }
+        ToolRow {
+            name: "FFmpeg";
+            url: "https://github.com/yt-dlp/FFmpeg-Builds";
+            license: "GPL";
+            open-url(url) => { root.open-url(url); }
+        }
+        ToolRow {
+            name: "deno";
+            url: "https://github.com/denoland/deno";
+            license: "MIT";
+            open-url(url) => { root.open-url(url); }
+        }
+        Text { text: @tr("about.tools.note"); color: Theme.text-dim; font-size: Theme.small-size; wrap: word-wrap; }
+    }
+    Rectangle { height: 1px; background: Theme.divider; }
+    Text { text: @tr("about.disclaimer"); color: Theme.text-faint; font-size: Theme.small-size; wrap: word-wrap; }
+    HorizontalLayout {
+        alignment: space-between;
+        // バッジは中央に描かれるため、幅を絞って左に寄せる
+        AboutSlint { width: 120px; max-height: 56px; }
+        VerticalLayout {
+            alignment: end;
+            PillButton { text: @tr("about.close"); clicked => { root.close(); } }
+        }
+    }
+}

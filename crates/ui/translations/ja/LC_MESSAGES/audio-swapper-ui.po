@@ -16,6 +16,12 @@ msgstr "準備中…"
 msgid "input.title"
 msgstr "ソースの指定"
 
+msgid "input.link.cache"
+msgstr "キャッシュの削除"
+
+msgid "input.link.about"
+msgstr "このアプリについて"
+
 msgid "input.url.label"
 msgstr "URL"
 
@@ -173,6 +179,63 @@ msgstr "映像と音源を結合中…"
 msgid "input.video.failed"
 msgstr "動画の情報を取得できませんでした"
 
+# ---- キャッシュの削除 ----
+msgid "cache.title"
+msgstr "キャッシュの削除"
+
+msgid "cache.description"
+msgstr "サムネイル・作業中のファイル・外部ツールのキャッシュを削除します。作成した動画と外部ツールは削除しません。"
+
+msgid "cache.measuring"
+msgstr "大きさを調べています…"
+
+msgid "cache.kind.thumbnails"
+msgstr "サムネイル"
+
+msgid "cache.kind.work"
+msgstr "作業中のファイル"
+
+msgid "cache.kind.yt-dlp"
+msgstr "yt-dlpのキャッシュ"
+
+msgid "cache.kind.deno"
+msgstr "denoのキャッシュ"
+
+msgid "cache.total"
+msgstr "合計"
+
+msgid "cache.cancel"
+msgstr "キャンセル"
+
+msgid "cache.execute"
+msgstr "実行"
+
+# ---- このアプリについて ----
+# {0}: 版
+msgid "about.version {0}"
+msgstr "バージョン {0}"
+
+msgid "about.description"
+msgstr "YouTubeの動画の音声を手元の音源に差し替え、再アップロードできる動画を最高画質で作ります。"
+
+msgid "about.license"
+msgstr "MITライセンス"
+
+msgid "about.source"
+msgstr "ソースコード"
+
+msgid "about.tools.heading"
+msgstr "外部ツール"
+
+msgid "about.tools.note"
+msgstr "初回の起動時に公式の配布元から取得します。本アプリには含まれず、それぞれのライセンスに従います。"
+
+msgid "about.disclaimer"
+msgstr "本アプリは、動画・音声などのコンテンツを含まず、配布もしません。作者は、利用者が取得・作成したコンテンツについて責任を負いません。"
+
+msgid "about.close"
+msgstr "閉じる"
+
 # ---- 完了画面（Rust 側から Messages 経由で使う） ----
 # {0}: 音源をずらした量（標本数）
 msgid "done.offset {0}"
@@ -182,6 +245,9 @@ msgstr "音源補正 {0} samples"
 # {0}: 確認できなかった理由
 msgid "toast.tools.check-failed {0}"
 msgstr "外部ツールの更新を確認できませんでした（配置済みの版で続行します）: {0}"
+
+msgid "toast.cache.cleared"
+msgstr "キャッシュを削除しました"
 
 # ---- エラー（Rust 側から Messages 経由で使う。{0} などは原因の詳細） ----
 msgid "error.unsupported-platform {0}"

@@ -29,6 +29,23 @@ export component WindowButton inherits Rectangle {
     touch := TouchArea { clicked => { root.clicked(); } }
 }
 
+// 処理中を示す、回り続ける円弧
+export component Spinner inherits Rectangle {
+    in property <color> tint: Theme.text;
+    width: 14px;
+    height: 14px;
+    transform-rotation: mod(animation-tick() / 1ms * 0.36, 360) * 1deg;
+    Path {
+        width: parent.width;
+        height: parent.height;
+        viewbox-width: 16;
+        viewbox-height: 16;
+        stroke: root.tint;
+        stroke-width: 1.6px;
+        commands: "M 8 1.5 A 6.5 6.5 0 1 1 1.5 8";
+    }
+}
+
 // 小さな文字ボタン（貼付・変更 など）。記号はフォントに依存しないよう図形で描く
 // icon: 0=なし 1=閉じる（×） 2=追加（＋） 3=貼り付け（クリップボード） 4=左向きのシェブロン（戻る） 5=再生 6=停止
 export component PillButton inherits Rectangle {
@@ -39,6 +56,8 @@ export component PillButton inherits Rectangle {
     in property <bool> outlined;
     in property <color> text-color: Theme.text;
     in property <length> font-size: Theme.button-size;
+    // 処理中。文字の前にぐるぐるを出す（押せないようにするのは enabled で別に指定する）
+    in property <bool> busy;
     callback clicked;
 
     // 窓操作ボタンと同様、ホバーされるまで背景を出さない
@@ -49,10 +68,15 @@ export component PillButton inherits Rectangle {
     border-color: Theme.text;
     background: !enabled ? transparent : touch.pressed ? Theme.control-pressed : touch.has-hover ? Theme.control-hover : transparent;
     animate background { duration: 120ms; }
-    opacity: enabled ? 1 : 0.4;
+    // 処理中は押せなくても薄くしない（ぐるぐるを見せるため）
+    opacity: enabled || busy ? 1 : 0.4;
     row := HorizontalLayout {
         alignment: center;
         spacing: 6px;
+        if root.busy: VerticalLayout {
+            alignment: center;
+            Spinner { tint: root.text-color; }
+        }
         if root.icon != 0: Path {
             y: (root.height - 14px) / 2;
             width: 14px;
@@ -356,7 +380,7 @@ export component NextArrow inherits Rectangle {
 // マウスを乗せている間は時間を止める
 export component Toast inherits Rectangle {
     in property <string> message;
-    // 0=エラー（赤） 1=警告（黄）
+    // 0=エラー（赤） 1=警告（黄） 2=完了（緑）
     in property <int> kind;
     in property <duration> lifetime: 8s;
     callback dismissed;
@@ -364,12 +388,12 @@ export component Toast inherits Rectangle {
 
     height: label.preferred-height + 28px;
     border-radius: 10px;
-    background: root.kind == 1 ? Theme.warning-bg : Theme.error-bg;
+    background: root.kind == 2 ? Theme.success-bg : root.kind == 1 ? Theme.warning-bg : Theme.error-bg;
     clip: true;
     Rectangle {
         x: 0;
         width: parent.width * min(1, root.elapsed / root.lifetime);
-        background: root.kind == 1 ? Theme.warning-bg-elapsed : Theme.error-bg-elapsed;
+        background: root.kind == 2 ? Theme.success-bg-elapsed : root.kind == 1 ? Theme.warning-bg-elapsed : Theme.error-bg-elapsed;
         animate width { duration: 100ms; }
     }
     label := Text {
@@ -483,5 +507,31 @@ export component ProgressBackdrop inherits Rectangle {
         font-family: Theme.mono-font;
         font-size: Theme.progress-size;
         horizontal-alignment: right;
+    }
+}
+
+// 文字だけのリンク（実質はボタン）。ホバーで明るくなる
+export component LinkButton inherits Rectangle {
+    in property <string> text;
+    in property <length> font-size: Theme.link-size;
+    in property <color> text-color: Theme.text-dim;
+    callback clicked;
+    width: label.preferred-width;
+    height: label.preferred-height;
+    label := Text {
+        text: root.text;
+        color: touch.has-hover ? Theme.text : root.text-color;
+        font-size: root.font-size;
+        animate color { duration: 120ms; }
+    }
+    // 下線は Text で引けないため、細い線を重ねる（ホバー中だけ）
+    Rectangle {
+        y: label.preferred-height - 1px;
+        height: 1px;
+        background: touch.has-hover ? Theme.text : transparent;
+    }
+    touch := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }

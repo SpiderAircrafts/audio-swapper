@@ -21,6 +21,7 @@ export global Messages {
 
     // ---- 通知（トースト） ----
     public pure function toast-tools-check-failed(reason: string) -> string { return @tr("toast.tools.check-failed {0}", reason); }
+    public pure function toast-cache-cleared() -> string { return @tr("toast.cache.cleared"); }
 
     // ---- エラー（{0} などに原因の詳細を差し込む） ----
     public pure function error-unsupported-platform(detail: string) -> string { return @tr("error.unsupported-platform {0}", detail); }
