@@ -49,6 +49,12 @@ fn fake_glow() -> Option<PathBuf> {
     Some(path)
 }
 
+/// 紹介用のスクリーンショットを撮るための状態か（環境変数 AUDIO_SWAPPER_PREVIEW_CLEAN）。
+/// 警告やエラーを出さず、確認用の印（「プレビュー」の表記）も付けない
+fn clean() -> bool {
+    std::env::var_os("AUDIO_SWAPPER_PREVIEW_CLEAN").is_some()
+}
+
 /// 偽の元動画の長さ（秒）。試聴はここで終わる
 const FAKE_VIDEO_SECS: f64 = 38.0;
 
@@ -162,7 +168,11 @@ impl MuxerService for FakeService {
                     return Err(ServiceError::new(ErrorKind::VideoInfo, "preview error"));
                 }
                 Ok(VideoPreview {
-                    title: "Shibuya Neon Rain — Night Drive（プレビュー）".into(),
+                    title: if clean() {
+                        "Shibuya Neon Rain — Night Drive".into()
+                    } else {
+                        "Shibuya Neon Rain — Night Drive（プレビュー）".into()
+                    },
                     channel: Some("Tokyo Motion".into()),
                     duration_secs: Some(38.0),
                     width: Some(1920),
@@ -195,10 +205,14 @@ impl MuxerService for FakeService {
                     duration_secs: 40.0,
                     size_bytes: std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0),
                     // 警告の表示と、ノーマライズを外せない状態（浮動小数点の音源）を確認できるようにする
-                    warnings: vec![
-                        JobWarning::SampleRate { actual: 44100 },
-                        JobWarning::FloatSamples { normalized: true },
-                    ],
+                    warnings: if clean() {
+                        Vec::new()
+                    } else {
+                        vec![
+                            JobWarning::SampleRate { actual: 44100 },
+                            JobWarning::FloatSamples { normalized: true },
+                        ]
+                    },
                     waveform: fake_waveform(4_000, 0),
                 })
             },
@@ -382,7 +396,9 @@ impl MuxerService for FakeService {
                 }
                 let _ = notify.send(JobEvent::Analyzing);
                 // 警告のトーストを確認できるよう、処理中にしか分からない映像の警告を出す
-                let _ = notify.send(JobEvent::Warning(JobWarning::MuxedFallback));
+                if !clean() {
+                    let _ = notify.send(JobEvent::Warning(JobWarning::MuxedFallback));
+                }
                 sleep(Duration::from_millis(700)).await;
                 let _ = notify.send(JobEvent::MeasuringLoudness);
                 sleep(Duration::from_millis(900)).await;
