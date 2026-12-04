@@ -220,6 +220,20 @@ impl<S: MuxerService + 'static> Controller<S> {
             }
             this.refresh_next();
         });
+        self.check_app_update();
+    }
+
+    /// アプリの新しい版を確かめ、あれば入力画面に「更新があります」を出す
+    fn check_app_update(self: &Rc<Self>) {
+        let this = Rc::clone(self);
+        spawn(async move {
+            let Some(url) = this.service.check_app_update().await else {
+                return;
+            };
+            if let Some(app) = this.app.upgrade() {
+                app.set_update_url(url.into());
+            }
+        });
     }
 
     /// URL の確定（貼り付け直後、または Enter / 確定ボタン）。動画情報を取得して表示する

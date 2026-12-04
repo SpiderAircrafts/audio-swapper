@@ -8,6 +8,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
+use audio_swapper_core::app_update;
 use audio_swapper_core::binary::Toolset;
 use audio_swapper_core::install::ReleaseAssets;
 use audio_swapper_core::install::http::HttpRemote;
@@ -357,6 +358,21 @@ impl MuxerService for LocalService {
             preview.player = None;
         }
         position.map(|frame| frame as f64 / f64::from(PREVIEW_RATE))
+    }
+
+    fn check_app_update(&self) -> impl Future<Output = Option<String>> {
+        let result = run_in_background(
+            self.runtime.handle(),
+            |_: Notifier<()>| async move {
+                let remote = HttpRemote::new().ok()?;
+                app_update::check(&remote, env!("CARGO_PKG_VERSION"))
+                    .await
+                    .ok()
+                    .flatten()
+            },
+            |_| {},
+        );
+        async move { result.await.ok().flatten() }
     }
 
     fn cache_usage(&self) -> impl Future<Output = Result<Vec<CacheEntry>, ServiceError>> {

@@ -16,6 +16,9 @@ msgstr "準備中…"
 msgid "input.title"
 msgstr "ソースの指定"
 
+msgid "input.link.update"
+msgstr "更新があります"
+
 msgid "input.link.cache"
 msgstr "キャッシュの削除"
 

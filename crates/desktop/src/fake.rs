@@ -316,6 +316,12 @@ impl MuxerService for FakeService {
         (position < FAKE_VIDEO_SECS).then_some(position)
     }
 
+    fn check_app_update(&self) -> impl Future<Output = Option<String>> {
+        // 見た目の確認用。環境変数 AUDIO_SWAPPER_PREVIEW_UPDATE があるときだけ、新しい版があることにする
+        let available = std::env::var_os("AUDIO_SWAPPER_PREVIEW_UPDATE").is_some();
+        async move { available.then(|| "https://spideraircrafts.github.io/audio-swapper/".to_string()) }
+    }
+
     fn cache_usage(&self) -> impl Future<Output = Result<Vec<CacheEntry>, ServiceError>> {
         let task = run_in_background(
             self.runtime.handle(),

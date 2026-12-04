@@ -76,6 +76,8 @@ export component AppWindow inherits Window {
     in property <image> thumbnail;
     in property <image> output-glow;
     in property <data-transfer> output-data;
+    // アプリの新しい版の配布ページ（無ければ空）
+    in property <string> update-url;
     // このアプリについて（版は実装側で入れる）
     in property <string> app-version;
     in-out property <bool> about-open;
@@ -207,6 +209,8 @@ export component AppWindow inherits Window {
         choose-audio => { root.choose-audio(); }
         audio-dropped(data) => { root.audio-dropped(data); }
         audio-cleared => { root.audio-cleared(); }
+        update-available: root.update-url != "";
+        open-update => { root.open-url(root.update-url); }
         open-cache => { root.open-cache(); }
         open-about => { root.about-open = true; }
     }

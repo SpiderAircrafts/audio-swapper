@@ -143,6 +143,9 @@ export component InputScreen inherits ScreenCard {
     callback choose-audio();
     callback audio-dropped(data-transfer);
     callback audio-cleared();
+    // アプリの新しい版がある（「更新があります」を出す）
+    in property <bool> update-available;
+    callback open-update();
     callback open-cache();
     callback open-about();
 
@@ -173,6 +176,11 @@ export component InputScreen inherits ScreenCard {
             height: root.links-height;
             alignment: end;
             spacing: 20px;
+            if root.update-available: LinkButton {
+                text: @tr("input.link.update");
+                text-color: Theme.accent-url;
+                clicked => { root.open-update(); }
+            }
             LinkButton { text: @tr("input.link.cache"); clicked => { root.open-cache(); } }
             LinkButton { text: @tr("input.link.about"); clicked => { root.open-about(); } }
         }

@@ -73,7 +73,11 @@ pub trait MuxerService {
     /// 再生している位置（動画の時間・秒）。止まっている・最後まで再生したら `None`
     fn preview_position(&self) -> Option<f64>;
 
-    /// 「キャッシュの削除」で消すものと、それぞれの大きさ。作った動画と外部ツールは含めない
+    /// アプリの新しい版があれば、その配布ページの URL を返す。確かめられなかった場合も `None`
+    /// （起動のたびに確かめ、届かなくてもアプリの動作には影響させない）
+    fn check_app_update(&self) -> impl Future<Output = Option<String>>;
+
+    /// 「キャッシュの削除」で消すものとそれぞれの大きさ。作った動画と外部ツールは含めない
     fn cache_usage(&self) -> impl Future<Output = Result<Vec<CacheEntry>, ServiceError>>;
 
     /// キャッシュを削除し、空けた大きさ（バイト）を返す
