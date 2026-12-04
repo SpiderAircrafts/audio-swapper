@@ -22,3 +22,6 @@ Thumbs.db
 
 # 本体に影響しない小さな試作（結果は README 等で手元に記録）
 /experiments/
+
+# 配布物（scripts/package.ps1 で作る）
+/dist/
