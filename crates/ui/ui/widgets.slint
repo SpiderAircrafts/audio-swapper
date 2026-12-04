@@ -34,15 +34,20 @@ export component Spinner inherits Rectangle {
     in property <color> tint: Theme.text;
     width: 14px;
     height: 14px;
-    transform-rotation: mod(animation-tick() / 1ms * 0.36, 360) * 1deg;
-    Path {
+    // 部品の一番外側は回せないため、内側の面を回す
+    Rectangle {
         width: parent.width;
         height: parent.height;
-        viewbox-width: 16;
-        viewbox-height: 16;
-        stroke: root.tint;
-        stroke-width: 1.6px;
-        commands: "M 8 1.5 A 6.5 6.5 0 1 1 1.5 8";
+        transform-rotation: mod(animation-tick() / 1ms * 0.36, 360) * 1deg;
+        Path {
+            width: parent.width;
+            height: parent.height;
+            viewbox-width: 16;
+            viewbox-height: 16;
+            stroke: root.tint;
+            stroke-width: 1.6px;
+            commands: "M 8 1.5 A 6.5 6.5 0 1 1 1.5 8";
+        }
     }
 }
 
