@@ -1,0 +1,25 @@
+[package]
+name = "audio-swapper-installer"
+description = "audio-swapper のインストーラーとアンインストーラー（Windows）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "audio-swapper-setup"
+path = "src/bin/setup.rs"
+
+[[bin]]
+name = "audio-swapper-uninstall"
+path = "src/bin/uninstall.rs"
+
+[dependencies]
+zstd = "0.13"
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[build-dependencies]
+zstd = "0.13"
