@@ -411,9 +411,13 @@ dependencies = [
 name = "audio-swapper-installer"
 version = "0.4.0"
 dependencies = [
+ "embed-resource",
+ "resvg",
  "self-replace",
  "serde",
  "serde_json",
+ "slint",
+ "slint-build",
  "tempfile",
  "windows",
  "winreg",

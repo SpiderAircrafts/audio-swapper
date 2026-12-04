@@ -7,10 +7,18 @@
 #[cfg(windows)]
 pub mod elevate;
 pub mod files;
+#[cfg(windows)]
+pub mod frame;
 pub mod layout;
 #[cfg(windows)]
 pub mod os;
 pub mod payload;
 pub mod request;
 #[cfg(windows)]
+pub mod setup_app;
+#[cfg(windows)]
+pub mod uninstall_app;
+#[cfg(windows)]
 pub mod worker;
+
+slint::include_modules!();

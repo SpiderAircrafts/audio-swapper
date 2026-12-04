@@ -1,0 +1,95 @@
+# audio-swapper のインストーラーとアンインストーラーの文言（日本語）。
+#
+# 画面の定義（.slint）とコードには管理用のキーだけを書き、実際の文言はこのファイルに集約する。
+# 値を差し込む文言は、キーの末尾に {0} {1} … を付け、msgstr の同じ記号の位置に差し込む。
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Language: ja\n"
+
+# ---- インストーラー ----
+# {0}: 版
+msgid "setup.version {0}"
+msgstr "バージョン {0}"
+
+# {0}: インストール済みの版 / {1}: これから入れる版
+msgid "setup.update-version {0} {1}"
+msgstr "バージョン {0} → {1} に更新"
+
+msgid "setup.location"
+msgstr "インストール先"
+
+msgid "setup.desktop-shortcut"
+msgstr "デスクトップにショートカットを作る"
+
+msgid "setup.app-running"
+msgstr "audio-swapperが起動中です。閉じてから続けてください。"
+
+msgid "setup.license"
+msgstr "MITライセンス"
+
+msgid "setup.install"
+msgstr "インストール"
+
+msgid "setup.update"
+msgstr "更新"
+
+msgid "setup.installing"
+msgstr "インストール中…"
+
+msgid "setup.updating"
+msgstr "更新中…"
+
+msgid "setup.installed"
+msgstr "インストールしました"
+
+msgid "setup.updated"
+msgstr "更新しました"
+
+msgid "setup.close"
+msgstr "閉じる"
+
+msgid "setup.launch"
+msgstr "起動する"
+
+# ---- アンインストーラー ----
+msgid "uninstall.targets"
+msgstr "アンインストールすると、次のものを削除します。"
+
+msgid "uninstall.target.app"
+msgstr "アプリ本体"
+
+msgid "uninstall.target.data"
+msgstr "外部ツールとキャッシュ"
+
+msgid "uninstall.keep-videos"
+msgstr "作成した動画は削除しません。"
+
+msgid "uninstall.app-running"
+msgstr "audio-swapperが起動中です。閉じてから続けてください。"
+
+msgid "uninstall.cancel"
+msgstr "キャンセル"
+
+msgid "uninstall.execute"
+msgstr "アンインストール"
+
+msgid "uninstall.working"
+msgstr "アンインストール中…"
+
+msgid "uninstall.done"
+msgstr "アンインストールしました"
+
+msgid "uninstall.close"
+msgstr "閉じる"
+
+# ---- コードから使う知らせ ----
+msgid "message.cancelled"
+msgstr "管理者の許可が得られなかったため、変更していません。"
+
+# {0}: 原因
+msgid "message.failed {0}"
+msgstr "失敗しました: {0}"
+
+msgid "message.no-payload"
+msgstr "このインストーラーには本体が含まれていません（開発用のビルドです）。"

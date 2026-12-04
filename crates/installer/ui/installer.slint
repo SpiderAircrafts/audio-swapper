@@ -1,0 +1,262 @@
+// インストーラーとアンインストーラーの画面。色・部品はアプリと共有する
+import { Theme } from "../../ui/ui/theme.slint";
+import { WindowButton, PillButton, LinkButton, Spinner, LabeledToggle } from "../../ui/ui/widgets.slint";
+
+export { Theme }
+
+// 枠なしの小さな窓。上部をつかんで動かし、右上の ✕ で閉じる
+component Frame inherits Window {
+    in property <bool> closable: true;
+    // 継承した側でも Rust から呼べるよう、公開する callback は継承した側で宣言してつなぐ
+    callback frame-start-move();
+    callback frame-close();
+
+    no-frame: true;
+    background: Theme.window-bg;
+    width: 560px;
+    height: 420px;
+    title: "audio-swapper";
+    default-font-family: "Yu Gothic UI";
+
+    @children
+
+    TouchArea {
+        x: 0;
+        y: 0;
+        width: root.width - 64px;
+        height: 48px;
+        pointer-event(event) => {
+            if (event.kind == PointerEventKind.down && event.button == PointerEventButton.left) {
+                root.frame-start-move();
+            }
+        }
+    }
+    if root.closable: WindowButton {
+        x: root.width - self.width - 12px;
+        y: 10px;
+        icon: 3;
+        clicked => { root.frame-close(); }
+    }
+}
+
+// アイコンと見出し（名前）と、その下の小さな説明
+component Header inherits HorizontalLayout {
+    in property <string> heading;
+    in property <string> sub;
+    spacing: 16px;
+    alignment: start;
+    Image {
+        source: @image-url("../../../assets/icon/icon.svg");
+        width: 56px;
+        height: 56px;
+    }
+    VerticalLayout {
+        alignment: center;
+        spacing: 4px;
+        Text {
+            text: root.heading;
+            color: Theme.text;
+            font-family: Theme.title-font;
+            font-weight: Theme.title-weight;
+            font-size: Theme.dialog-title-size;
+            wrap: word-wrap;
+        }
+        if root.sub != "": Text {
+            text: root.sub;
+            color: Theme.text-dim;
+            font-family: Theme.mono-font;
+            font-size: Theme.small-size;
+        }
+    }
+}
+
+// 処理中（ぐるぐると見出し）
+component Working inherits VerticalLayout {
+    in property <string> text;
+    alignment: center;
+    spacing: 16px;
+    HorizontalLayout {
+        alignment: center;
+        Spinner { width: 28px; height: 28px; tint: Theme.text-dim; }
+    }
+    Text {
+        text: root.text;
+        color: Theme.text;
+        font-family: Theme.title-font;
+        font-weight: Theme.title-weight;
+        font-size: Theme.dialog-title-size;
+        horizontal-alignment: center;
+    }
+}
+
+// 失敗や注意の知らせ（無ければ場所だけ取らない）
+component Notice inherits Text {
+    color: Theme.error;
+    font-size: Theme.body-size;
+    wrap: word-wrap;
+}
+
+// インストーラー
+export component SetupWindow inherits Frame {
+    callback start-move();
+    callback close-requested();
+    frame-start-move => { root.start-move(); }
+    frame-close => { root.close-requested(); }
+
+    // 0=確認 1=インストール中 2=完了
+    in property <int> step;
+    in property <string> version;
+    // インストール済みの版（無ければ新規インストール）
+    in property <string> installed-version;
+    in property <string> install-dir;
+    in-out property <bool> desktop-shortcut;
+    in property <image> shield;
+    // 本体が起動中（閉じるまでインストールできない）
+    in property <bool> app-running;
+    // 本体を埋め込んでいるか（開発用のビルドではインストールできない）
+    in property <bool> has-payload: true;
+    // 失敗などの知らせ
+    in property <string> message;
+    callback install();
+    callback launch();
+    callback open-license();
+
+    closable: root.step != 1;
+    property <bool> updating: root.installed-version != "";
+
+    if root.step == 0: VerticalLayout {
+        padding: 40px;
+        padding-top: 48px;
+        spacing: 20px;
+        Header {
+            heading: "audio-swapper";
+            sub: root.updating
+                ? @tr("setup.update-version {0} {1}", root.installed-version, root.version)
+                : @tr("setup.version {0}", root.version);
+        }
+        VerticalLayout {
+            spacing: 4px;
+            Text { text: @tr("setup.location"); color: Theme.text-dim; font-size: Theme.small-size; }
+            Text { text: root.install-dir; color: Theme.text; font-family: Theme.mono-font; font-size: Theme.body-size; }
+        }
+        LabeledToggle {
+            text: @tr("setup.desktop-shortcut");
+            checked <=> root.desktop-shortcut;
+        }
+        Rectangle { vertical-stretch: 1; }
+        if root.app-running || root.message != "": Notice {
+            text: root.app-running ? @tr("setup.app-running") : root.message;
+        }
+        HorizontalLayout {
+            alignment: space-between;
+            VerticalLayout {
+                alignment: center;
+                LinkButton { text: @tr("setup.license"); clicked => { root.open-license(); } }
+            }
+            PillButton {
+                text: root.updating ? @tr("setup.update") : @tr("setup.install");
+                outlined: true;
+                image: root.shield;
+                enabled: !root.app-running && root.has-payload;
+                clicked => { root.install(); }
+            }
+        }
+    }
+    if root.step == 1: Working {
+        text: root.updating ? @tr("setup.updating") : @tr("setup.installing");
+    }
+    if root.step == 2: VerticalLayout {
+        padding: 40px;
+        padding-top: 48px;
+        spacing: 20px;
+        Header { heading: root.updating ? @tr("setup.updated") : @tr("setup.installed"); sub: @tr("setup.version {0}", root.version); }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            PillButton { text: @tr("setup.close"); clicked => { root.close-requested(); } }
+            PillButton { text: @tr("setup.launch"); outlined: true; clicked => { root.launch(); } }
+        }
+    }
+}
+
+// アンインストーラー
+export component UninstallWindow inherits Frame {
+    callback start-move();
+    callback close-requested();
+    frame-start-move => { root.start-move(); }
+    frame-close => { root.close-requested(); }
+
+    // 0=確認 1=アンインストール中 2=完了
+    in property <int> step;
+    in property <string> install-dir;
+    in property <string> user-data-dir;
+    in property <string> installed-version;
+    in property <image> shield;
+    in property <bool> app-running;
+    in property <string> message;
+    callback uninstall();
+
+    closable: root.step != 1;
+
+    if root.step == 0: VerticalLayout {
+        padding: 40px;
+        padding-top: 48px;
+        spacing: 16px;
+        Header {
+            heading: "audio-swapper";
+            sub: root.installed-version == "" ? "" : @tr("setup.version {0}", root.installed-version);
+        }
+        Text { text: @tr("uninstall.targets"); color: Theme.text; font-size: Theme.body-size; }
+        VerticalLayout {
+            spacing: 10px;
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: @tr("uninstall.target.app"); color: Theme.text; font-size: Theme.body-size; }
+                Text { text: root.install-dir; color: Theme.text-dim; font-family: Theme.mono-font; font-size: Theme.small-size; }
+            }
+            VerticalLayout {
+                spacing: 2px;
+                Text { text: @tr("uninstall.target.data"); color: Theme.text; font-size: Theme.body-size; }
+                Text { text: root.user-data-dir; color: Theme.text-dim; font-family: Theme.mono-font; font-size: Theme.small-size; }
+            }
+        }
+        Text { text: @tr("uninstall.keep-videos"); color: Theme.text-faint; font-size: Theme.small-size; wrap: word-wrap; }
+        Rectangle { vertical-stretch: 1; }
+        if root.app-running || root.message != "": Notice {
+            text: root.app-running ? @tr("uninstall.app-running") : root.message;
+        }
+        HorizontalLayout {
+            alignment: end;
+            spacing: 8px;
+            PillButton { text: @tr("uninstall.cancel"); clicked => { root.close-requested(); } }
+            PillButton {
+                text: @tr("uninstall.execute");
+                outlined: true;
+                text-color: Theme.error;
+                image: root.shield;
+                enabled: !root.app-running;
+                clicked => { root.uninstall(); }
+            }
+        }
+    }
+    if root.step == 1: Working { text: @tr("uninstall.working"); }
+    if root.step == 2: VerticalLayout {
+        padding: 40px;
+        padding-top: 48px;
+        spacing: 20px;
+        Header { heading: @tr("uninstall.done"); sub: ""; }
+        Rectangle { vertical-stretch: 1; }
+        HorizontalLayout {
+            alignment: end;
+            PillButton { text: @tr("uninstall.close"); outlined: true; clicked => { root.close-requested(); } }
+        }
+    }
+}
+
+// Rust 側で出す知らせの文言を、翻訳ファイルから引くための関数
+export global Messages {
+    public pure function cancelled() -> string { return @tr("message.cancelled"); }
+    public pure function failed(detail: string) -> string { return @tr("message.failed {0}", detail); }
+    public pure function no-payload() -> string { return @tr("message.no-payload"); }
+}

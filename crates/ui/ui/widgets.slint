@@ -58,6 +58,8 @@ export component PillButton inherits Rectangle {
     in property <length> font-size: Theme.button-size;
     // 処理中。文字の前にぐるぐるを出す（押せないようにするのは enabled で別に指定する）
     in property <bool> busy;
+    // 文字の前に出す画像（UAC の盾など。無ければ出さない）
+    in property <image> image;
     callback clicked;
 
     // 窓操作ボタンと同様、ホバーされるまで背景を出さない
@@ -76,6 +78,10 @@ export component PillButton inherits Rectangle {
         if root.busy: VerticalLayout {
             alignment: center;
             Spinner { tint: root.text-color; }
+        }
+        if root.image.width > 0 && !root.busy: VerticalLayout {
+            alignment: center;
+            Image { source: root.image; width: 16px; height: 16px; }
         }
         if root.icon != 0: Path {
             y: (root.height - 14px) / 2;
