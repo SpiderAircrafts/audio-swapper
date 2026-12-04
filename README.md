@@ -36,7 +36,7 @@ macOS には対応していません（ffmpeg の配布元が macOS 向けを提
 | インストーラー版 | `audio-swapper-<版>-setup.exe` | 外部ツールとキャッシュは `%LOCALAPPDATA%\audio-swapper`、作成した動画は一時フォルダ（`%TEMP%\audio-swapper`） |
 | ポータブル版 | `audio-swapper-<版>-portable.zip` | すべて実行ファイルの横の `audio-swapper-data` フォルダ（`bin` 外部ツール、`output` 作成した動画、`cache` キャッシュ） |
 
-- インストーラー版は `C:\Program Files\audio-swapper` へインストールし、スタートメニュー（すべての利用者）に登録します。デスクトップのショートカットは選んで作れます。
+- インストーラー版は `C:\Program Files\Audio Swapper` へインストールし、スタートメニュー（すべての利用者）に「Audio Swapper」として登録します。デスクトップのショートカットは選んで作れます。
   - ［インストール］を押したときに、管理者権限の確認（UAC）が表示されます。
   - アンインストールは「設定」の「インストールされているアプリ」から行います。アプリ本体と、アンインストールした利用者の外部ツールとキャッシュを削除します。作成した動画は削除しません。
 - ポータブル版は、zip を展開したフォルダの `audio-swapper.exe` を起動します。フォルダごと消せば何も残りません。作成した動画は自動では削除しないため、不要になったら `audio-swapper-data\output` から消してください。
