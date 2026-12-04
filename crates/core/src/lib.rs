@@ -4,6 +4,7 @@
 //! 映像ストリーム選定・尺補正・結合モード決定を担う。
 
 pub mod align;
+pub mod app_update;
 pub mod binary;
 pub mod duration;
 pub mod error;
