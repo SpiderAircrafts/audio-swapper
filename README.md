@@ -29,7 +29,7 @@ macOS には対応していません（ffmpeg の配布元が macOS 向けを提
 
 ## 使い方（デスクトップ版）
 
-デスクトップ版には、インストーラー版とポータブル版があります。
+デスクトップ版には、インストーラー版とポータブル版があります。[Releases](https://github.com/SpiderAircrafts/audio-swapper/releases) からダウンロードしてください（`SHA256SUMS.txt` でファイルを検証できます）。
 
 | 版 | 配布ファイル | データの置き場所 |
 |---|---|---|
@@ -245,3 +245,16 @@ cargo run -p audio-swapper-cli -- "https://www.youtube.com/watch?v=xxxxxxxxxxx" 
 
 - 画面は管理者権限なしで動き、［インストール］［アンインストール］を押したときだけ、同じ実行ファイルを管理者権限で起動し直して作業を任せます（引数 `--worker`）。
 - アンインストーラーは、動いている自分自身を消せないため、一時フォルダへ写して起動し直し、終了時に写しを消します。
+
+### CI とリリース
+
+GitHub Actions で次を行います（どちらも Windows のランナー）。
+
+- **検査**（`.github/workflows/ci.yml`）：main への push とプルリクエストで、`cargo fmt --check`・`cargo clippy`・`cargo test` を行います。実際の ffmpeg を使う結合テストは動かしません。
+- **リリース**（`.github/workflows/release.yml`）：`v` で始まるタグを push すると、配布物とチェックサムを作り、変更履歴のその版の節（`scripts/release-notes.ps1`）を本文にした**下書き**を Releases に作ります。内容を確かめてから、Releases の画面で公開します。手動で実行すると、リリースは作らず配布物をワークフローの成果物に置きます。
+
+リリースの手順：
+
+1. ワークスペースの `Cargo.toml` の版を上げ、`CHANGELOG.md` の「未リリース」をその版の節にする
+2. コミットして push し、検査が通ったら `git tag -a v<版> -m "<版>: <概要>"` でタグを付けて push する（タグと `Cargo.toml` の版が違うと止まります）
+3. Releases の下書きを確かめて公開する
