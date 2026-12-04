@@ -1,0 +1,74 @@
+# リリース：v で始まるタグを push すると、インストーラー版とポータブル版を作り、
+# 変更履歴のその版の節を本文にした下書きを GitHub Releases に作る。
+# 内容を確かめてから、Releases の画面で公開する。
+#
+# 手動で実行した場合は、配布物を作ってワークフローの成果物に置くだけにする
+# （リリースは作らない。配布物の作り方を確かめるため）。
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  package:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          # 検査（デバッグビルド）とはビルドの中身が違うため、キャッシュを分ける
+          shared-key: release
+
+      - name: 版を確かめる
+        id: version
+        run: |
+          $version = (Get-Content Cargo.toml -Raw |
+            Select-String '(?ms)^\[workspace\.package\].*?^version\s*=\s*"([^"]+)"').Matches[0].Groups[1].Value
+          if ('${{ github.ref_type }}' -eq 'tag' -and '${{ github.ref_name }}' -ne "v$version") {
+            throw "タグ（${{ github.ref_name }}）と Cargo.toml の版（$version）が違います。"
+          }
+          "version=$version" >> $env:GITHUB_OUTPUT
+
+      - name: 配布物を作る
+        run: ./scripts/package.ps1
+
+      - name: チェックサムを書く
+        run: |
+          Get-ChildItem dist -File | ForEach-Object {
+            "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt -Encoding utf8NoBOM
+          Get-Content dist/SHA256SUMS.txt
+
+      - name: 成果物に置く（手動で実行したとき）
+        if: github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@v4
+        with:
+          name: audio-swapper-${{ steps.version.outputs.version }}
+          path: dist/*
+
+      - name: リリースの下書きを作る
+        if: github.ref_type == 'tag'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $version = '${{ steps.version.outputs.version }}'
+          ./scripts/release-notes.ps1 -Version $version | Set-Content notes.md -Encoding utf8NoBOM
+          gh release create '${{ github.ref_name }}' `
+            dist/audio-swapper-$version-setup.exe `
+            dist/audio-swapper-$version-portable.zip `
+            dist/SHA256SUMS.txt `
+            --draft --verify-tag `
+            --title "Audio Swapper $version" `
+            --notes-file notes.md
