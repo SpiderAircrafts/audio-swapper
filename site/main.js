@@ -32,8 +32,10 @@
     const box = drag.getBoundingClientRect();
     const a = app.getBoundingClientRect();
     const z = zone.getBoundingClientRect();
-    // スクリーンショット（1000x700）の中で、動画は 180〜820 x 107〜466 にある
-    const start = { x: a.left - box.left + a.width * 0.5, y: a.top - box.top + a.height * 0.41 };
+    // 始点は完成画面のスクリーンショットに対する割合で決める（画像の大きさが変わっても同じ所を指す）。
+    // 動画（スクリーンショットの 18〜82% x 15〜67%）の中央より少し左下
+    const START = { x: 0.42, y: 0.5 };
+    const start = { x: a.left - box.left + a.width * START.x, y: a.top - box.top + a.height * START.y };
     const end = { x: z.left - box.left + z.width * 0.5, y: z.top - box.top + z.height * 0.5 };
     // 上へふくらむ曲線（2次ベジェ）
     const ctrl = { x: (start.x + end.x) / 2, y: Math.min(start.y, end.y) - box.height * 0.42 };
@@ -42,8 +44,8 @@
       y: (1 - t) ** 2 * start.y + 2 * (1 - t) * t * ctrl.y + t * t * end.y,
     });
     const scale = box.width / 700;
-    const head = 22 * scale;      // 矢じりの長さ
-    const maxWidth = 9 * scale;   // 軸の一番太いところ
+    const head = 44 * scale;      // 矢じりの長さ
+    const maxWidth = 36 * scale;  // 軸の一番太いところ（矢じりの手前）
     // 矢じりの手前まで軸を描く（終点から矢じりの長さだけ戻った位置を探す）
     let tEnd = 1;
     while (tEnd > 0 && Math.hypot(at(tEnd).x - end.x, at(tEnd).y - end.y) < head) tEnd -= 0.005;
@@ -68,7 +70,7 @@
     const len = Math.hypot(dx, dy) || 1;
     const nx = -dy / len;
     const ny = dx / len;
-    const half = maxWidth * 1.4;
+    const half = maxWidth * 0.95;
     const headPoints = [
       `${base.x + nx * half},${base.y + ny * half}`,
       `${end.x},${end.y}`,

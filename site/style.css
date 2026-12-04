@@ -279,7 +279,7 @@ h2 {
   pointer-events: none;
 }
 .drag-arrow path {
-  fill: var(--audio);
+  fill: var(--video);
   filter: drop-shadow(0 4px 10px #00000099);
 }
 
