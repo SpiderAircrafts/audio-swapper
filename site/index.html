@@ -1,0 +1,187 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Audio Swapper — YouTubeの動画の音声を差し替える</title>
+<meta name="description" content="YouTubeの動画の音声を、手元の音源に差し替えるWindowsアプリ。映像は画質を落とさずそのまま使い、完成した動画はそのままYouTube Studioへドラッグして再アップロードできます。">
+<meta property="og:title" content="Audio Swapper">
+<meta property="og:description" content="YouTubeの動画の音声を、手元の音源に差し替えるWindowsアプリ。">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://spideraircrafts.github.io/audio-swapper/">
+<meta property="og:image" content="https://spideraircrafts.github.io/audio-swapper/images/align.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="images/icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="site-header">
+  <a class="brand" href="./">
+    <img src="images/icon.svg" alt="" width="28" height="28">
+    <span>Audio Swapper</span>
+  </a>
+  <nav class="social" aria-label="関連リンク">
+    <a href="https://github.com/SpiderAircrafts/audio-swapper" aria-label="GitHub">
+      <svg viewBox="0 0 16 16" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg>
+    </a>
+    <a href="https://x.com/SpiderAircrafts" aria-label="X">
+      <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z"/></svg>
+    </a>
+  </nav>
+</header>
+
+<main>
+
+<section class="hero">
+  <h1>Audio Swapper</h1>
+  <p class="lead">YouTubeの動画の音声を、手元の音源に差し替える。</p>
+  <p class="sub">映像は画質を落とさずそのまま。音源は1サンプル単位で位置を合わせ、完成した動画はそのままYouTube Studioへドラッグして再アップロードできます。</p>
+  <div class="download">
+    <a class="button primary" href="{{SETUP_URL}}">Windows版をダウンロード</a>
+    <a class="button quiet" href="{{PORTABLE_URL}}">ポータブル版（zip）</a>
+  </div>
+  <p class="meta" data-version="{{VERSION}}">バージョン {{VERSION}} ・ Windows 10 / 11（64bit）・ 無料</p>
+
+  <figure class="tracks" aria-hidden="true">
+    <div class="track video"><span>元の動画の音声</span><div class="lane"><svg class="wave" data-seed="7"></svg></div></div>
+    <div class="track audio"><span>差し替える音源</span><div class="lane"><svg class="wave" data-seed="7"></svg></div></div>
+  </figure>
+
+  <figure class="shot hero-shot">
+    <img src="images/align.webp" width="1000" height="700" alt="タイミング調整の画面。元の動画の音声と差し替える音源の波形を上下に並べ、ずれを合わせている">
+  </figure>
+</section>
+
+<section class="steps" aria-labelledby="steps-title">
+  <h2 id="steps-title">3つの手順で差し替え</h2>
+
+  <ol>
+    <li class="step">
+      <div class="step-text">
+        <h3><span class="num">1</span>URLと音源を指定する</h3>
+        <p>元の動画のURLを貼り付け、差し替える音声ファイルをウィンドウにドロップします。動画のタイトルや解像度、音源の波形がすぐに表示されます。</p>
+      </div>
+      <figure class="shot"><img src="images/input.webp" width="1000" height="700" loading="lazy" alt="ソースの指定の画面。動画の情報と音源の波形が表示されている"></figure>
+    </li>
+    <li class="step">
+      <div class="step-text">
+        <h3><span class="num">2</span>タイミングを合わせる</h3>
+        <p>元の音声と音源の波形を見比べて、ドラッグで大まかに、ボタンで1サンプル単位まで合わせます。「自動で合わせる」を押せば、ずれを推定して合わせます。重ねて再生して、耳で確かめることもできます。</p>
+      </div>
+      <figure class="shot"><img src="images/play.webp" width="1000" height="700" loading="lazy" alt="タイミング調整の画面で、元の動画の音声と音源を重ねて再生している"></figure>
+    </li>
+    <li class="step">
+      <div class="step-text">
+        <h3><span class="num">3</span>そのままYouTubeへドラッグ</h3>
+        <p>できあがった動画は、アプリからYouTube Studioのアップロード画面へそのままドラッグできます。ファイルを探しに行く必要はありません。</p>
+      </div>
+      <figure class="drag" aria-label="完成した動画を、アプリからブラウザのアップロード画面へドラッグする様子">
+        <img class="drag-app" src="images/done.webp" width="1000" height="700" loading="lazy" alt="">
+        <div class="drag-ghost" aria-hidden="true"><img src="images/done.webp" alt=""></div>
+        <svg class="drag-path" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="M30 34 C 48 8, 66 8, 80 30"/></svg>
+        <div class="drag-browser" aria-hidden="true">
+          <div class="browser-bar"><i></i><i></i><i></i><span>YouTube Studio</span></div>
+          <div class="dropzone">
+            <svg viewBox="0 0 24 24" width="28" height="28"><path d="M12 16V4m0 0-5 5m5-5 5 5M4 20h16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <span>動画ファイルをここにドロップ</span>
+          </div>
+        </div>
+      </figure>
+    </li>
+  </ol>
+</section>
+
+<section class="care" aria-labelledby="care-title">
+  <h2 id="care-title">画質と音質のために</h2>
+  <dl>
+    <div>
+      <dt>映像は作り直さない</dt>
+      <dd>YouTubeの最高画質の映像を選び、再エンコードせずにそのまま使います。</dd>
+    </div>
+    <div>
+      <dt>音声は劣化しない形式で</dt>
+      <dd>48kHz / 24bitのFLAC（劣化しない圧縮）で書き出し、映像の長さちょうどに揃えます。</dd>
+    </div>
+    <div>
+      <dt>大きすぎる音量だけ下げる</dt>
+      <dd>YouTubeの再生音量の目安（-14 LUFS）より大きい音源は、音割れしないよう下げます。</dd>
+    </div>
+    <div>
+      <dt>準備は自動</dt>
+      <dd>動画の取得や変換に使う外部ツールは、初回の起動時に公式の配布元から取得し、その後も自動で更新します。</dd>
+    </div>
+  </dl>
+</section>
+
+<section class="faq" aria-labelledby="faq-title">
+  <h2 id="faq-title">よくある質問</h2>
+  <details>
+    <summary>無料で使えますか？</summary>
+    <p>はい。MITライセンスのオープンソースソフトウェアです。ソースコードは<a href="https://github.com/SpiderAircrafts/audio-swapper">GitHub</a>で公開しています。</p>
+  </details>
+  <details>
+    <summary>どの動画に使えますか？</summary>
+    <p>音声を差し替える権利をお持ちの動画（ご自身の動画など）に使ってください。他人の動画を取得して再アップロードすると、著作権などの権利を侵害するおそれがあります。</p>
+  </details>
+  <details>
+    <summary>Macでも使えますか？</summary>
+    <p>いいえ。Windows 10 / 11（64bit）だけに対応しています。</p>
+  </details>
+  <details>
+    <summary>どんな音声ファイルを使えばよいですか？</summary>
+    <p>48kHz / 24bitのWAVをおすすめします。それ以外の形式も使えますが、MP3などの劣化する形式やサンプリング周波数の違いは、アプリの中で知らせます。</p>
+  </details>
+  <details>
+    <summary>インストーラー版とポータブル版の違いは？</summary>
+    <p>インストーラー版はスタートメニューに登録され、Windowsの設定からアンインストールできます。ポータブル版はzipを展開してそのまま起動でき、データはすべてそのフォルダの中に置かれます。フォルダごと消せば何も残りません。</p>
+  </details>
+  <details>
+    <summary>「WindowsによってPCが保護されました」と表示されます</summary>
+    <p>このアプリはまだコード署名をしていないため、初めて起動するときにWindows SmartScreenの確認が表示されることがあります。「詳細情報」を押し、「実行」を選ぶと起動できます。ダウンロードしたファイルは、<a href="{{SUMS_URL}}">チェックサム</a>で確かめられます。</p>
+  </details>
+  <details>
+    <summary>初回の起動に時間がかかります</summary>
+    <p>動画の取得や変換に使う外部ツール（yt-dlp・FFmpeg・Deno、合わせて約260MB）をダウンロードしています。2回目からはすぐに起動します。</p>
+  </details>
+  <details>
+    <summary>どんな通信をしますか？</summary>
+    <p>外部ツールの取得と更新の確認のために、それぞれの配布元（GitHubなど）へ接続します。アプリの新しいバージョンの確認のために、このページへ接続します。指定した動画を取得するときは、YouTubeへ接続します。利用状況などの情報は送りません。</p>
+  </details>
+  <details>
+    <summary>新しいバージョンはどうやって入手しますか？</summary>
+    <p>新しいバージョンがあると、アプリの右上に「更新があります」と表示されます。押すとこのページが開くので、ダウンロードしてインストールしてください。インストーラー版は上書きで更新できます。</p>
+  </details>
+</section>
+
+<section class="get" aria-labelledby="get-title">
+  <h2 id="get-title">ダウンロード</h2>
+  <div class="get-options">
+    <div class="option">
+      <h3>インストーラー版</h3>
+      <p>スタートメニューに登録します。アップデートは上書きでインストールできます。</p>
+      <a class="button primary" href="{{SETUP_URL}}">インストーラーをダウンロード</a>
+    </div>
+    <div class="option">
+      <h3>ポータブル版</h3>
+      <p>インストール不要。展開したフォルダの中だけで動きます。</p>
+      <a class="button quiet" href="{{PORTABLE_URL}}">zipをダウンロード</a>
+    </div>
+  </div>
+  <p class="meta" data-version="{{VERSION}}">バージョン {{VERSION}} ・ <a href="{{RELEASE_URL}}">変更点</a> ・ <a href="{{SUMS_URL}}">チェックサム（SHA-256）</a></p>
+</section>
+
+</main>
+
+<footer class="site-footer">
+  <nav aria-label="関連リンク">
+    <a href="https://github.com/SpiderAircrafts/audio-swapper">GitHub</a>
+    <a href="https://x.com/SpiderAircrafts">X</a>
+    <a href="https://github.com/SpiderAircrafts/audio-swapper/blob/main/LICENSE">MITライセンス</a>
+  </nav>
+  <p>本ソフトウェアは、動画・音声などのコンテンツを含まず、配布もしません。作者は、利用者が取得・作成したコンテンツについて責任を負いません。YouTubeはGoogle LLCの商標です。</p>
+</footer>
+
+<script src="main.js"></script>
+</body>
+</html>

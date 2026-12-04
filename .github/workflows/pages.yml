@@ -1,0 +1,53 @@
+# 配布ページ（GitHub Pages）：site/ を組み立てて公開する。
+# ダウンロードの URL と版は、公開された最新のリリースから埋める（scripts/build-site.py）。
+# アプリが新しい版を確かめる latest.json もここで置くため、リリースを公開すると
+# 「更新があります」が出るようになる（下書きのうちは出ない）。
+name: Pages
+
+on:
+  release:
+    types: [published]
+  push:
+    branches: [main]
+    paths:
+      - 'site/**'
+      - 'scripts/build-site.py'
+      - '.github/workflows/pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# 公開は順に行い、途中の公開は止めない
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: 最新のリリースを取得する
+        env:
+          GH_TOKEN: ${{ github.token }}
+        # リリースがまだ無ければ空にする（ページは Releases の一覧へ案内する）
+        run: gh api "repos/${{ github.repository }}/releases/latest" > release.json || echo '{}' > release.json
+      - name: ページを組み立てる
+        run: python3 scripts/build-site.py release.json _site
+      - uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
