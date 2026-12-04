@@ -29,6 +29,17 @@ macOS には対応していません（ffmpeg の配布元が macOS 向けを提
 
 ## 使い方（デスクトップ版）
 
+デスクトップ版には、インストーラー版とポータブル版があります。
+
+| 版 | 配布ファイル | データの置き場所 |
+|---|---|---|
+| インストーラー版 | `audio-swapper-<版>-setup.exe` | 外部ツールとキャッシュは `%LOCALAPPDATA%\audio-swapper`、作成した動画は一時フォルダ（`%TEMP%\audio-swapper`） |
+| ポータブル版 | `audio-swapper-<版>-portable.zip` | すべて実行ファイルの横の `audio-swapper-data` フォルダ（`bin` 外部ツール、`output` 作成した動画、`cache` キャッシュ） |
+
+- インストーラー版は、管理者権限なしで利用者ごとに `%LOCALAPPDATA%\Programs\audio-swapper` へインストールします。アンインストールすると、ダウンロードした外部ツールとキャッシュも削除します。
+- ポータブル版は、zip を展開したフォルダの `audio-swapper.exe` を起動します。フォルダごと消せば何も残りません。作成した動画は自動では削除しないため、不要になったら `audio-swapper-data\output` から消してください。
+- どちらもコード署名をしていないため、初回の起動時に Windows SmartScreen の警告が表示されることがあります。
+
 `audio-swapper.exe` を起動します。
 
 1. **準備中**：外部ツール（yt-dlp / ffmpeg / deno）の取得や更新が必要なときだけ表示されます。初回は約 260MB をダウンロードします。
@@ -55,7 +66,7 @@ macOS には対応していません（ffmpeg の配布元が macOS 向けを提
    - 動画を**エクスプローラーやブラウザ（YouTube Studio のアップロード画面など）へドラッグ**すると、そこへファイルをコピーできます。
    - 「新しく作る」で入力画面へ戻ります。
 
-作成した動画は一時フォルダ（`%TEMP%\audio-swapper\output`）に、`<動画タイトル>_<年月日-時分秒>` の名前で置かれます。ドラッグ先のブラウザがアップロード中もファイルを読み続けるため、アプリを閉じても自動では削除しません（Windows のストレージセンサーなどによる一時ファイルの掃除に任せます）。
+作成した動画は、インストーラー版では一時フォルダ（`%TEMP%\audio-swapper\output`）に、ポータブル版では `audio-swapper-data\output` に、`<動画タイトル>_<年月日-時分秒>` の名前で置かれます。ドラッグ先のブラウザがアップロード中もファイルを読み続けるため、アプリを閉じても自動では削除しません（Windows のストレージセンサーなどによる一時ファイルの掃除に任せます）。
 
 ## 使い方（CLI）
 
@@ -208,5 +219,17 @@ cargo run -p audio-swapper-desktop --bin audio-swapper-preview -- --align any.wa
 cargo run -p audio-swapper-cli -- "https://www.youtube.com/watch?v=xxxxxxxxxxx" mix.wav
 ```
 
-- デバッグビルドの外部ツールは `.dev-bin`、リリースビルドは OS のアプリデータ用ディレクトリを使います。
+- デバッグビルドの外部ツールは `.dev-bin`、リリースビルドは OS のアプリデータ用ディレクトリを使います（ポータブル版は実行ファイルの横）。
 - デスクトップ版のデバッグビルドは、ログを確認できるようコンソールウィンドウも表示します（リリースビルドでは表示しません）。
+
+### 配布物の作成
+
+インストーラー版とポータブル版を `dist` に作ります（Windows、PowerShell 7）。インストーラー版には [Inno Setup 6](https://jrsoftware.org/isinfo.php) が必要です（`winget install JRSoftware.InnoSetup`）。
+
+```powershell
+./scripts/package.ps1
+# Inno Setup が無い環境で、ポータブル版だけ作る
+./scripts/package.ps1 -SkipInstaller
+```
+
+ポータブル版は `portable` 機能を有効にしたビルドです（`cargo build --release -p audio-swapper-desktop --features portable`）。
