@@ -221,6 +221,9 @@ msgstr "作成に失敗しました: {0}"
 msgid "error.crashed {0}"
 msgstr "処理が異常終了しました: {0}"
 
+msgid "error.cache {0}"
+msgstr "キャッシュを削除できませんでした: {0}"
+
 # ---- 処理中の警告（Rust 側から Messages 経由で使う。処理は続行する） ----
 msgid "warning.muxed-fallback"
 msgstr "映像のみのストリームが無いため、映像・音声一体型のストリーム（低画質の可能性）を使います"

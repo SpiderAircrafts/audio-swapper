@@ -758,6 +758,7 @@ fn error_text(app: &AppWindow, error: &ServiceError) -> SharedString {
         ErrorKind::Alignment => m.invoke_error_alignment(detail),
         ErrorKind::Preview => m.invoke_error_preview(detail),
         ErrorKind::Job => m.invoke_error_job(detail),
+        ErrorKind::Cache => m.invoke_error_cache(detail),
         ErrorKind::Crashed => m.invoke_error_crashed(detail),
     }
 }

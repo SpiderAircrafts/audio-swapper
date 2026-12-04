@@ -2,6 +2,7 @@
 
 pub mod app;
 pub mod background;
+pub mod cache;
 pub mod convert;
 pub mod fake;
 pub mod local_service;

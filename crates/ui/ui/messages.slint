@@ -35,6 +35,7 @@ export global Messages {
     public pure function error-preview(detail: string) -> string { return @tr("error.preview {0}", detail); }
     public pure function error-job(detail: string) -> string { return @tr("error.job {0}", detail); }
     public pure function error-crashed(detail: string) -> string { return @tr("error.crashed {0}", detail); }
+    public pure function error-cache(detail: string) -> string { return @tr("error.cache {0}", detail); }
 
     // ---- 処理中の警告（処理は続行する） ----
     public pure function warning-muxed-fallback() -> string { return @tr("warning.muxed-fallback"); }

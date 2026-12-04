@@ -8,9 +8,9 @@ use std::sync::atomic::{AtomicU8, Ordering};
 use std::time::{Duration, Instant};
 
 use audio_swapper_service::{
-    AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, JobWarning, MuxerService,
-    OffsetEstimate, PreviewMix, ServiceError, ToolsEvent, ToolsReport, VideoPreview, VideoSummary,
-    Waveform,
+    AudioPreview, CacheEntry, CacheKind, ErrorKind, JobEvent, JobOutput, JobRequest, JobWarning,
+    MuxerService, OffsetEstimate, PreviewMix, ServiceError, ToolsEvent, ToolsReport, VideoPreview,
+    VideoSummary, Waveform,
 };
 use tokio::runtime::Runtime;
 use tokio::time::sleep;
@@ -314,6 +314,44 @@ impl MuxerService for FakeService {
         let (started, from) = (*self.preview_started.borrow())?;
         let position = from + started.elapsed().as_secs_f64();
         (position < FAKE_VIDEO_SECS).then_some(position)
+    }
+
+    fn cache_usage(&self) -> impl Future<Output = Result<Vec<CacheEntry>, ServiceError>> {
+        let task = run_in_background(
+            self.runtime.handle(),
+            |_: Notifier<()>| async move {
+                sleep(Duration::from_millis(400)).await;
+                [
+                    (CacheKind::Thumbnails, 1_240_000),
+                    (CacheKind::Work, 186_400_000),
+                    (CacheKind::YtDlp, 52_000),
+                    (CacheKind::Deno, 3_910_000),
+                ]
+                .map(|(kind, bytes)| CacheEntry { kind, bytes })
+                .to_vec()
+            },
+            |_| {},
+        );
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
+        }
+    }
+
+    fn clear_cache(&self) -> impl Future<Output = Result<u64, ServiceError>> {
+        // 何も消さず、消している間の表示を確かめられるよう少し待つ
+        let task = run_in_background(
+            self.runtime.handle(),
+            |_: Notifier<()>| async move {
+                sleep(Duration::from_millis(1500)).await;
+                191_602_000
+            },
+            |_| {},
+        );
+        async move {
+            task.await
+                .map_err(|e| ServiceError::new(ErrorKind::Crashed, e))
+        }
     }
 
     fn run(

@@ -20,14 +20,15 @@ use audio_swapper_core::pipeline::{
 use audio_swapper_core::runner::Runner;
 use audio_swapper_core::ytdlp::{VideoInfo, select_thumbnail};
 use audio_swapper_service::{
-    AudioPreview, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService, OffsetEstimate,
-    PreviewMix, ServiceError, ToolsEvent, ToolsReport, VideoPreview, Waveform,
+    AudioPreview, CacheEntry, ErrorKind, JobEvent, JobOutput, JobRequest, MuxerService,
+    OffsetEstimate, PreviewMix, ServiceError, ToolsEvent, ToolsReport, VideoPreview, Waveform,
 };
 use tempfile::TempDir;
 use tokio::runtime::Runtime;
 use tokio::task::JoinError;
 
 use crate::background::{Notifier, run_in_background};
+use crate::cache;
 use crate::convert::{
     audio_preview, job_event, offset_estimate, preview_mix, tools_event, tools_report,
     video_preview, waveform,
@@ -356,6 +357,50 @@ impl MuxerService for LocalService {
             preview.player = None;
         }
         position.map(|frame| frame as f64 / f64::from(PREVIEW_RATE))
+    }
+
+    fn cache_usage(&self) -> impl Future<Output = Result<Vec<CacheEntry>, ServiceError>> {
+        let targets = cache::targets(&self.dirs);
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                Ok(targets
+                    .into_iter()
+                    .map(|(kind, dir)| CacheEntry {
+                        kind,
+                        bytes: cache::dir_size(&dir),
+                    })
+                    .collect())
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
+    }
+
+    fn clear_cache(&self) -> impl Future<Output = Result<u64, ServiceError>> {
+        let targets = cache::targets(&self.dirs);
+        // 取得済みの元動画の音声は作業中のフォルダにあるため、消した後に使い回さないよう忘れる
+        *lock(&self.reference) = None;
+        let result = run_in_background(
+            self.runtime.handle(),
+            move |_: Notifier<()>| async move {
+                // 消せないもの（使用中のファイルなど）があっても、残りは消してから知らせる
+                let mut freed = 0;
+                let mut failure = None;
+                for (_, dir) in targets {
+                    match cache::clear_dir(&dir) {
+                        Ok(bytes) => freed += bytes,
+                        Err(e) => failure = Some(format!("{}: {e}", dir.display())),
+                    }
+                }
+                match failure {
+                    Some(detail) => Err(ServiceError::new(ErrorKind::Cache, detail)),
+                    None => Ok(freed),
+                }
+            },
+            |_| {},
+        );
+        async move { flatten(result.await) }
     }
 
     fn run(

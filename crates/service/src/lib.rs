@@ -73,6 +73,12 @@ pub trait MuxerService {
     /// 再生している位置（動画の時間・秒）。止まっている・最後まで再生したら `None`
     fn preview_position(&self) -> Option<f64>;
 
+    /// 「キャッシュの削除」で消すものと、それぞれの大きさ。作った動画と外部ツールは含めない
+    fn cache_usage(&self) -> impl Future<Output = Result<Vec<CacheEntry>, ServiceError>>;
+
+    /// キャッシュを削除し、空けた大きさ（バイト）を返す
+    fn clear_cache(&self) -> impl Future<Output = Result<u64, ServiceError>>;
+
     /// 音源を差し替えた動画を作る。
     ///
     /// 返された Future を破棄すると処理を中断する（キャンセル）。実行中の外部ツールも停止する
@@ -81,6 +87,26 @@ pub trait MuxerService {
         request: JobRequest,
         on_event: impl FnMut(JobEvent) + 'static,
     ) -> impl Future<Output = Result<JobOutput, ServiceError>>;
+}
+
+/// 「キャッシュの削除」で消すものの種類。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CacheKind {
+    /// 入力画面・完了画面のサムネイル
+    Thumbnails,
+    /// 作業中のもの（元動画の音声・ダウンロード中の映像・外部ツールの一時ファイル）
+    Work,
+    /// yt-dlp のキャッシュ
+    YtDlp,
+    /// deno（yt-dlp が使う JavaScript ランタイム）のキャッシュ
+    Deno,
+}
+
+/// キャッシュの種類と大きさ。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct CacheEntry {
+    pub kind: CacheKind,
+    pub bytes: u64,
 }
 
 /// 処理の依頼内容。
@@ -270,6 +296,8 @@ pub enum ErrorKind {
     Preview,
     /// 作成に失敗した
     Job,
+    /// キャッシュの大きさを調べられない・削除できない
+    Cache,
     /// 処理が異常終了した
     Crashed,
 }
