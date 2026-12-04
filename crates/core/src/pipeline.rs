@@ -92,7 +92,8 @@ pub async fn swap_audio_with_info(
 
     on_event(Event::Downloading { fraction: None });
     // ダウンロードした映像は結合後に不要なため、一時ディレクトリごと破棄する
-    let work_dir = tempfile::tempdir().map_err(Error::WorkDir)?;
+    std::fs::create_dir_all(runner.temp_dir()).map_err(Error::WorkDir)?;
+    let work_dir = tempfile::tempdir_in(runner.temp_dir()).map_err(Error::WorkDir)?;
     let video = download_format(
         runner,
         url,

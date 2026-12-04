@@ -15,7 +15,7 @@ use crate::binary::{Tool, Toolset};
 fn isolation_args(tools: &Toolset) -> Vec<OsString> {
     let mut deno = OsString::from("deno:");
     deno.push(tools.path(Tool::Deno));
-    vec![
+    let mut args: Vec<OsString> = vec![
         "--ignore-config".into(),
         "--no-js-runtimes".into(),
         "--js-runtimes".into(),
@@ -23,7 +23,12 @@ fn isolation_args(tools: &Toolset) -> Vec<OsString> {
         // ffprobe も同じディレクトリから使わせるため、ファイルではなくディレクトリを渡す
         "--ffmpeg-location".into(),
         tools.dir().into(),
-    ]
+    ];
+    if let Some(cache) = tools.cache_dir() {
+        // 利用者が別に使っている yt-dlp のキャッシュ（ホーム）と混ざらないようにする
+        args.extend(["--cache-dir".into(), cache.join("yt-dlp").into()]);
+    }
+    args
 }
 
 /// ダウンロードする動画の指定のしかた。
@@ -937,6 +942,24 @@ mod tests {
                 thumbnail("https://i.ytimg.com/vi/x/a.jpg", Some((336, 188))),
                 thumbnail("https://i.ytimg.com/vi_webp/x/b.webp", None),
             ]
+        );
+    }
+
+    #[test]
+    fn キャッシュの置き場所を指定するとyt_dlpのキャッシュをその中に置く() {
+        // 利用者が別に使っている yt-dlp のキャッシュと混ざらないようにする
+        let tools = Toolset::new("bin").with_work_dirs("tmp", "cache");
+
+        let args = strings(&info_args(&tools, URL));
+
+        let cache = std::path::Path::new("cache")
+            .join("yt-dlp")
+            .display()
+            .to_string();
+        assert!(
+            args.windows(2)
+                .any(|w| w == ["--cache-dir", cache.as_str()]),
+            "{args:?}"
         );
     }
 }

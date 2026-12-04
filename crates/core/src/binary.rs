@@ -74,11 +74,37 @@ impl std::fmt::Display for Tool {
 #[derive(Debug, Clone)]
 pub struct Toolset {
     dir: PathBuf,
+    /// 外部ツールに使わせる一時フォルダ（`None` なら OS の一時フォルダ）
+    temp: Option<PathBuf>,
+    /// 外部ツールに使わせるキャッシュの置き場所（`None` ならツールの既定）
+    cache: Option<PathBuf>,
 }
 
 impl Toolset {
     pub fn new(dir: impl Into<PathBuf>) -> Self {
-        Self { dir: dir.into() }
+        Self {
+            dir: dir.into(),
+            temp: None,
+            cache: None,
+        }
+    }
+
+    /// 外部ツールの一時ファイルとキャッシュの置き場所を指定する。
+    /// 利用者の一時フォルダやホーム（yt-dlp・deno の既定のキャッシュ）に残さないため
+    pub fn with_work_dirs(mut self, temp: impl Into<PathBuf>, cache: impl Into<PathBuf>) -> Self {
+        self.temp = Some(temp.into());
+        self.cache = Some(cache.into());
+        self
+    }
+
+    /// 一時ファイルの置き場所。指定が無ければ OS の一時フォルダ
+    pub fn temp_dir(&self) -> PathBuf {
+        self.temp.clone().unwrap_or_else(std::env::temp_dir)
+    }
+
+    /// キャッシュの置き場所。指定が無ければ `None`（各ツールの既定）
+    pub fn cache_dir(&self) -> Option<&Path> {
+        self.cache.as_deref()
     }
 
     pub fn dir(&self) -> &Path {
@@ -166,5 +192,22 @@ mod tests {
 
         assert!(dir.starts_with(dirs::data_local_dir().unwrap()));
         assert!(dir.ends_with(Path::new("audio-swapper").join("bin")));
+    }
+
+    #[test]
+    fn 作業用の置き場所を指定しなければ一時フォルダはosのものを使いキャッシュは決めない() {
+        let tools = Toolset::new("bin");
+
+        assert_eq!(tools.temp_dir(), std::env::temp_dir());
+        assert_eq!(tools.cache_dir(), None);
+    }
+
+    #[test]
+    fn 作業用の置き場所を指定すると外部ツールの一時ファイルとキャッシュをそこに置く() {
+        // ポータブル版では、利用者の一時フォルダやホームに何も残さないため
+        let tools = Toolset::new("bin").with_work_dirs("data/cache/tmp", "data/cache");
+
+        assert_eq!(tools.temp_dir(), Path::new("data/cache/tmp"));
+        assert_eq!(tools.cache_dir(), Some(Path::new("data/cache")));
     }
 }

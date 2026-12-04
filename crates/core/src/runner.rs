@@ -44,6 +44,11 @@ impl Runner {
         Self { tools }
     }
 
+    /// 作業用の一時フォルダ（ダウンロードした映像など）を作る場所
+    pub fn temp_dir(&self) -> PathBuf {
+        self.tools.temp_dir()
+    }
+
     /// YouTube の動画情報（フォーマット一覧を含む）を取得する。
     pub async fn fetch_info(&self, url: &str) -> Result<VideoInfo, Error> {
         let output = self.run(Tool::YtDlp, info_args(&self.tools, url)).await?;
@@ -281,6 +286,16 @@ impl Runner {
         let mut command = Command::new(self.tools.path(tool));
         // 処理の中断（Future の破棄）時に子プロセスを残さない
         command.kill_on_drop(true);
+        if let Some(cache) = self.tools.cache_dir() {
+            // yt-dlp の実行ファイル自身も一時フォルダへ展開されるため、一時フォルダも差し替える。
+            // yt-dlp から起動される deno のキャッシュも同じ置き場所にする
+            let temp = self.tools.temp_dir();
+            command
+                .env("TEMP", &temp)
+                .env("TMP", &temp)
+                .env("TMPDIR", &temp)
+                .env("DENO_DIR", cache.join("deno"));
+        }
         #[cfg(windows)]
         {
             // GUI 版から起動した際にコンソールウィンドウが一瞬表示されるのを防ぐ
@@ -301,4 +316,49 @@ fn probe_args(path: &Path) -> Vec<OsString> {
         "-show_streams".into(),
         path.into(),
     ]
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 外部ツールを起動するときの環境変数（名前 → 値）
+    fn envs(runner: &Runner, tool: Tool) -> Vec<(String, Option<String>)> {
+        runner
+            .command(tool)
+            .as_std()
+            .get_envs()
+            .map(|(k, v)| {
+                (
+                    k.to_string_lossy().into_owned(),
+                    v.map(|v| v.to_string_lossy().into_owned()),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn 作業用の置き場所を指定すると外部ツールの一時ファイルとdenoのキャッシュもそこに置かせる() {
+        // yt-dlp の実行ファイル自身も一時フォルダへ展開されるため、一時フォルダも差し替える
+        let runner = Runner::new(Toolset::new("bin").with_work_dirs("work", "cache"));
+
+        let envs = envs(&runner, Tool::YtDlp);
+
+        let has = |key: &str, value: &Path| {
+            envs.contains(&(key.to_string(), Some(value.display().to_string())))
+        };
+        assert!(has("TEMP", Path::new("work")), "{envs:?}");
+        assert!(has("TMP", Path::new("work")), "{envs:?}");
+        assert!(
+            has("DENO_DIR", &Path::new("cache").join("deno")),
+            "{envs:?}"
+        );
+    }
+
+    #[test]
+    fn 作業用の置き場所を指定しなければ環境変数を変えない() {
+        let runner = Runner::new(Toolset::new("bin"));
+
+        assert!(envs(&runner, Tool::YtDlp).is_empty());
+    }
 }
