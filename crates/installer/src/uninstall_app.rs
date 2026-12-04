@@ -58,7 +58,6 @@ pub fn run() -> Result<(), slint::PlatformError> {
     window.set_install_dir(dir.display().to_string().into());
     window.set_user_data_dir(user_data.display().to_string().into());
     window.set_installed_version(os::installed_version().unwrap_or_default().into());
-    window.set_shield(frame::shield_image());
 
     let w = window.as_weak();
     frame::setup(&window, move |start_move| {

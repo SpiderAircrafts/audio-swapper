@@ -15,7 +15,7 @@ component Frame inherits Window {
     background: Theme.window-bg;
     width: 560px;
     height: 420px;
-    title: "audio-swapper";
+    title: "Audio Swapper";
     default-font-family: "Yu Gothic UI";
 
     @children
@@ -129,10 +129,25 @@ export component SetupWindow inherits Frame {
         padding-top: 48px;
         spacing: 20px;
         Header {
-            heading: "audio-swapper";
+            heading: "Audio Swapper";
             sub: root.updating
                 ? @tr("setup.update-version {0} {1}", root.installed-version, root.version)
                 : @tr("setup.version {0}", root.version);
+        }
+        VerticalLayout {
+            spacing: 4px;
+            Text {
+                text: @tr("setup.welcome");
+                color: Theme.text;
+                font-size: Theme.body-size;
+                font-weight: 700;
+            }
+            Text {
+                text: root.updating ? @tr("setup.welcome.update") : @tr("setup.welcome.install");
+                color: Theme.text-dim;
+                font-size: Theme.body-size;
+                wrap: word-wrap;
+            }
         }
         VerticalLayout {
             spacing: 4px;
@@ -192,7 +207,6 @@ export component UninstallWindow inherits Frame {
     in property <string> install-dir;
     in property <string> user-data-dir;
     in property <string> installed-version;
-    in property <image> shield;
     in property <bool> app-running;
     in property <string> message;
     callback uninstall();
@@ -204,7 +218,7 @@ export component UninstallWindow inherits Frame {
         padding-top: 48px;
         spacing: 16px;
         Header {
-            heading: "audio-swapper";
+            heading: "Audio Swapper";
             sub: root.installed-version == "" ? "" : @tr("setup.version {0}", root.installed-version);
         }
         Text { text: @tr("uninstall.targets"); color: Theme.text; font-size: Theme.body-size; }
@@ -234,7 +248,6 @@ export component UninstallWindow inherits Frame {
                 text: @tr("uninstall.execute");
                 outlined: true;
                 text-color: Theme.error;
-                image: root.shield;
                 enabled: !root.app-running;
                 clicked => { root.uninstall(); }
             }

@@ -16,6 +16,15 @@ msgstr "バージョン {0}"
 msgid "setup.update-version {0} {1}"
 msgstr "バージョン {0} → {1} に更新"
 
+msgid "setup.welcome"
+msgstr "Audio Swapperへようこそ！"
+
+msgid "setup.welcome.install"
+msgstr "「インストール」を押すとインストールを行います。"
+
+msgid "setup.welcome.update"
+msgstr "「更新」を押すと新しいバージョンに更新します。"
+
 msgid "setup.location"
 msgstr "インストール先"
 
@@ -23,7 +32,7 @@ msgid "setup.desktop-shortcut"
 msgstr "デスクトップにショートカットを作る"
 
 msgid "setup.app-running"
-msgstr "audio-swapperが起動中です。閉じてから続けてください。"
+msgstr "Audio Swapperが起動中です。閉じてから続けてください。"
 
 msgid "setup.license"
 msgstr "MITライセンス"
@@ -66,7 +75,7 @@ msgid "uninstall.keep-videos"
 msgstr "作成した動画は削除しません。"
 
 msgid "uninstall.app-running"
-msgstr "audio-swapperが起動中です。閉じてから続けてください。"
+msgstr "Audio Swapperが起動中です。閉じてから続けてください。"
 
 msgid "uninstall.cancel"
 msgstr "キャンセル"
