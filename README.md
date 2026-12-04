@@ -36,7 +36,9 @@ macOS には対応していません（ffmpeg の配布元が macOS 向けを提
 | インストーラー版 | `audio-swapper-<版>-setup.exe` | 外部ツールとキャッシュは `%LOCALAPPDATA%\audio-swapper`、作成した動画は一時フォルダ（`%TEMP%\audio-swapper`） |
 | ポータブル版 | `audio-swapper-<版>-portable.zip` | すべて実行ファイルの横の `audio-swapper-data` フォルダ（`bin` 外部ツール、`output` 作成した動画、`cache` キャッシュ） |
 
-- インストーラー版は、管理者権限なしで利用者ごとに `%LOCALAPPDATA%\Programs\audio-swapper` へインストールします。アンインストールすると、ダウンロードした外部ツールとキャッシュも削除します。
+- インストーラー版は `C:\Program Files\audio-swapper` へインストールし、スタートメニュー（すべての利用者）に登録します。デスクトップのショートカットは選んで作れます。
+  - ［インストール］を押したときに、管理者権限の確認（UAC）が表示されます。
+  - アンインストールは「設定」の「インストールされているアプリ」から行います。アプリ本体と、アンインストールした利用者の外部ツールとキャッシュを削除します。作成した動画は削除しません。
 - ポータブル版は、zip を展開したフォルダの `audio-swapper.exe` を起動します。フォルダごと消せば何も残りません。作成した動画は自動では削除しないため、不要になったら `audio-swapper-data\output` から消してください。
 - どちらもコード署名をしていないため、初回の起動時に Windows SmartScreen の警告が表示されることがあります。
 
@@ -229,12 +231,17 @@ cargo run -p audio-swapper-cli -- "https://www.youtube.com/watch?v=xxxxxxxxxxx" 
 
 ### 配布物の作成
 
-インストーラー版とポータブル版を `dist` に作ります（Windows、PowerShell 7）。インストーラー版には [Inno Setup 6](https://jrsoftware.org/isinfo.php) が必要です（`winget install JRSoftware.InnoSetup`）。
+インストーラー版とポータブル版を `dist` に作ります（Windows、PowerShell 7）。インストーラーとアンインストーラーは `crates/installer` で、アプリと同じ Slint の画面で作っています。
 
 ```powershell
 ./scripts/package.ps1
-# Inno Setup が無い環境で、ポータブル版だけ作る
+# ポータブル版だけ作る
 ./scripts/package.ps1 -SkipInstaller
 ```
 
 ポータブル版は `portable` 機能を有効にしたビルドです（`cargo build --release -p audio-swapper-desktop --features portable`）。
+
+インストーラーは、本体（`audio-swapper.exe`）・アンインストーラー（`uninstall.exe`）・ライセンス（`LICENSE.txt`）を置いたフォルダを環境変数 `AUDIO_SWAPPER_PAYLOAD_DIR` で渡してビルドすると、それらを埋め込みます。渡さずにビルドしたもの（`cargo build` のまま）は画面の確認用で、インストールはできません。
+
+- 画面は管理者権限なしで動き、［インストール］［アンインストール］を押したときだけ、同じ実行ファイルを管理者権限で起動し直して作業を任せます（引数 `--worker`）。
+- アンインストーラーは、動いている自分自身を消せないため、一時フォルダへ写して起動し直し、終了時に写しを消します。
