@@ -18,6 +18,7 @@ pub fn setup<C: ComponentHandle + 'static>(
         c.window().with_winit_window(|w| {
             w.set_undecorated_shadow(true);
             w.set_corner_preference(CornerPreference::Round);
+            set_icon(w);
         });
     });
     let weak = component.as_weak();
@@ -28,6 +29,26 @@ pub fn setup<C: ComponentHandle + 'static>(
             });
         }
     }));
+}
+
+/// 実行ファイルに組み込んだアイコン（リソース番号 1）を、ウィンドウにも付ける。
+/// 付けないと、タスクバーのプレビューやAlt+Tabの見出しに既定のアイコンが出るため。
+/// 小さいアイコン（見出し用）とタスクバー用を、表示倍率に合った大きさで読み込む
+fn set_icon(w: &dyn slint::winit_031::winit::window::Window) {
+    use slint::winit_031::winit::dpi::PhysicalSize;
+    use slint::winit_031::winit::platform::windows::WinIcon;
+    use slint::winit_031::winit::platform::windows::WindowExtWindows;
+    let scale = w.scale_factor();
+    let load = |logical: f64| {
+        let side = (logical * scale).round() as u32;
+        WinIcon::from_resource(1, Some(PhysicalSize::new(side, side))).ok()
+    };
+    if let Some(icon) = load(16.0) {
+        w.set_window_icon(Some(icon.into()));
+    }
+    if let Some(icon) = load(32.0) {
+        w.set_taskbar_icon(Some(icon.into()));
+    }
 }
 
 /// UAC の盾のアイコンを画面で使える画像にする。取れなければ空の画像
