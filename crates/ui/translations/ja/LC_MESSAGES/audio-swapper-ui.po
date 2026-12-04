@@ -14,19 +14,19 @@ msgstr "準備中…"
 
 # ---- 入力 ----
 msgid "input.title"
-msgstr "URLと音源"
+msgstr "ソースの指定"
 
 msgid "input.url.label"
 msgstr "URL"
 
 msgid "input.url.placeholder"
-msgstr "https://youtu.be/… または動画URLを貼り付け"
+msgstr "動画URLをペースト https://youtu.be/…"
 
 msgid "input.url.confirm"
-msgstr "確定"
+msgstr "OK"
 
 msgid "input.url.paste"
-msgstr "貼付"
+msgstr "ペースト"
 
 msgid "input.video.loading"
 msgstr "動画の情報を取得中…"
@@ -47,14 +47,14 @@ msgid "input.audio.analyzing"
 msgstr "解析中…"
 
 msgid "input.upscale.label"
-msgstr "1440pにアップスケール"
+msgstr "1440pにアップスケール ※非推奨"
 
 msgid "input.upscale.description"
-msgstr "1080p以下の映像を拡大します（ファイルが大きくなります）"
+msgstr "出力は MOV(DNxHR + PCM)になります。動画の音質が良くなるわけではありません。理解している場合のみ利用してください。"
 
 # ---- 作成中 ----
 msgid "align.title"
-msgstr "位置合わせ"
+msgstr "タイミング調整"
 
 msgid "align.back"
 msgstr "入力に戻る"
@@ -66,10 +66,10 @@ msgid "align.auto.running"
 msgstr "推定中…"
 
 msgid "align.auto.not-found"
-msgstr "自動では合わせられませんでした"
+msgstr "自動で合わせられませんでした"
 
 msgid "align.auto.low-confidence"
-msgstr "自信が低い推定です"
+msgstr "自信の低い推定です"
 
 msgid "align.reference.label"
 msgstr "元動画"
@@ -118,7 +118,7 @@ msgid "align.preview.preparing"
 msgstr "準備中…"
 
 msgid "align.preview.split"
-msgstr "左右に分ける"
+msgstr "左右にずらす"
 
 msgid "align.reset"
 msgstr "リセット"
@@ -138,10 +138,10 @@ msgstr "合成完了"
 
 # {0}: 成果物の大きさなど
 msgid "done.hint {0}"
-msgstr "{0}　・　クリックで再生／ドラッグでエクスプローラーやブラウザへ"
+msgstr "{0}　・　クリックで再生／ドラッグで直接YouTubeにアップロードしたりコピーしたりできます"
 
 msgid "done.new-job"
-msgstr "新しく作る"
+msgstr "次の動画を作る"
 
 # ---- 準備中・作成中の段階（Rust 側から Messages 経由で使う） ----
 msgid "status.tools.checking"
@@ -164,7 +164,7 @@ msgid "status.job.analyzing"
 msgstr "映像と音源を解析中…"
 
 msgid "status.job.measuring-loudness"
-msgstr "音量を測定中…"
+msgstr "ラウドネスを測定中…"
 
 msgid "status.job.muxing"
 msgstr "映像と音源を結合中…"
