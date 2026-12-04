@@ -22,6 +22,70 @@
     svg.innerHTML = bars;
   }
 
+  // 手順3の矢印：完成画面の動画の中央から、ドロップ欄の中央へ。始まりは細く、先へ向かって太くなる
+  const drag = document.querySelector(".drag");
+  const drawArrow = () => {
+    const app = drag.querySelector(".drag-app");
+    const zone = drag.querySelector(".dropzone");
+    const ghost = drag.querySelector(".drag-ghost");
+    const path = drag.querySelector(".drag-arrow path");
+    const box = drag.getBoundingClientRect();
+    const a = app.getBoundingClientRect();
+    const z = zone.getBoundingClientRect();
+    // スクリーンショット（1000x700）の中で、動画は 180〜820 x 107〜466 にある
+    const start = { x: a.left - box.left + a.width * 0.5, y: a.top - box.top + a.height * 0.41 };
+    const end = { x: z.left - box.left + z.width * 0.5, y: z.top - box.top + z.height * 0.5 };
+    // 上へふくらむ曲線（2次ベジェ）
+    const ctrl = { x: (start.x + end.x) / 2, y: Math.min(start.y, end.y) - box.height * 0.42 };
+    const at = (t) => ({
+      x: (1 - t) ** 2 * start.x + 2 * (1 - t) * t * ctrl.x + t * t * end.x,
+      y: (1 - t) ** 2 * start.y + 2 * (1 - t) * t * ctrl.y + t * t * end.y,
+    });
+    const scale = box.width / 700;
+    const head = 22 * scale;      // 矢じりの長さ
+    const maxWidth = 9 * scale;   // 軸の一番太いところ
+    // 矢じりの手前まで軸を描く（終点から矢じりの長さだけ戻った位置を探す）
+    let tEnd = 1;
+    while (tEnd > 0 && Math.hypot(at(tEnd).x - end.x, at(tEnd).y - end.y) < head) tEnd -= 0.005;
+    const left = [];
+    const right = [];
+    const STEPS = 48;
+    for (let i = 0; i <= STEPS; i++) {
+      const t = (tEnd * i) / STEPS;
+      const p = at(t);
+      const q = at(Math.min(t + 0.01, 1));
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const nx = -(q.y - p.y) / len;
+      const ny = (q.x - p.x) / len;
+      const w = (0.6 + (maxWidth - 0.6) * (i / STEPS)) / 2;
+      left.push(`${p.x + nx * w},${p.y + ny * w}`);
+      right.unshift(`${p.x - nx * w},${p.y - ny * w}`);
+    }
+    // 矢じり
+    const base = at(tEnd);
+    const dx = end.x - base.x;
+    const dy = end.y - base.y;
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = -dy / len;
+    const ny = dx / len;
+    const half = maxWidth * 1.4;
+    const headPoints = [
+      `${base.x + nx * half},${base.y + ny * half}`,
+      `${end.x},${end.y}`,
+      `${base.x - nx * half},${base.y - ny * half}`,
+    ];
+    path.setAttribute("d", `M${left.join(" L")} L${headPoints.join(" L")} L${right.join(" L")} Z`);
+    // ドラッグ中のサムネイルは、矢印の途中に乗せる
+    const mid = at(0.3);
+    ghost.style.left = `${mid.x}px`;
+    ghost.style.top = `${mid.y}px`;
+  };
+  if (drag) {
+    drawArrow();
+    window.addEventListener("resize", drawArrow);
+    for (const img of drag.querySelectorAll("img")) img.addEventListener("load", drawArrow);
+  }
+
   const tracks = document.querySelector(".tracks");
   if (tracks) {
     requestAnimationFrame(() => requestAnimationFrame(() => tracks.classList.add("aligned")));

@@ -79,7 +79,7 @@
       <figure class="drag" aria-label="完成した動画を、アプリからブラウザのアップロード画面へドラッグする様子">
         <img class="drag-app" src="images/done.webp" width="1000" height="700" loading="lazy" alt="">
         <div class="drag-ghost" aria-hidden="true"><img src="images/done.webp" alt=""></div>
-        <svg class="drag-path" viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true"><path d="M30 34 C 48 8, 66 8, 80 30"/></svg>
+        <svg class="drag-arrow" aria-hidden="true"><path/></svg>
         <div class="drag-browser" aria-hidden="true">
           <div class="browser-bar"><i></i><i></i><i></i><span>YouTube Studio</span></div>
           <div class="dropzone">
@@ -104,8 +104,8 @@
       <dd>48kHz / 24bitのFLAC（劣化しない圧縮）で書き出し、映像の長さちょうどに揃えます。</dd>
     </div>
     <div>
-      <dt>大きすぎる音量だけ下げる</dt>
-      <dd>YouTubeの再生音量の目安（-14 LUFS）より大きい音源は、音割れしないよう下げます。</dd>
+      <dt>YouTubeの仕様にあわせたノーマライズ</dt>
+      <dd>YouTubeの仕様にあわせてノーマライズできます。音質は変わりません。32bit floatの音源では自動で適用されます。</dd>
     </div>
     <div>
       <dt>準備は自動</dt>
@@ -119,10 +119,6 @@
   <details>
     <summary>無料で使えますか？</summary>
     <p>はい。MITライセンスのオープンソースソフトウェアです。ソースコードは<a href="https://github.com/SpiderAircrafts/audio-swapper">GitHub</a>で公開しています。</p>
-  </details>
-  <details>
-    <summary>どの動画に使えますか？</summary>
-    <p>音声を差し替える権利をお持ちの動画（ご自身の動画など）に使ってください。他人の動画を取得して再アップロードすると、著作権などの権利を侵害するおそれがあります。</p>
   </details>
   <details>
     <summary>Macでも使えますか？</summary>

@@ -250,12 +250,13 @@ h2 {
   text-align: center;
   padding: 8px;
 }
+/* ドラッグ中のサムネイル。位置は main.js が矢印の途中に合わせる */
 .drag-ghost {
   position: absolute;
   left: 52%;
   top: 30%;
   width: 22%;
-  transform: rotate(-4deg);
+  transform: translate(-50%, -50%) rotate(-4deg);
   z-index: 2;
 }
 .drag-ghost img {
@@ -266,20 +267,20 @@ h2 {
   opacity: 0.92;
   box-shadow: 0 16px 32px -8px #000000cc, 0 0 0 2px var(--audio);
 }
-.drag-path {
+/* 動画の中央からドロップ欄の中央へ向かう、だんだん太くなる矢印（形は main.js が描く） */
+.drag-arrow {
   position: absolute;
   inset: 0;
   width: 100%;
   height: 100%;
-  z-index: 1;
-  fill: none;
+  /* サムネイルより手前に描き、矢印が隠れないようにする */
+  z-index: 3;
+  overflow: visible;
+  pointer-events: none;
 }
-.drag-path path {
-  stroke: var(--audio);
-  stroke-width: 1.5px;
-  stroke-dasharray: 6 6;
-  stroke-linecap: round;
-  vector-effect: non-scaling-stroke;
+.drag-arrow path {
+  fill: var(--audio);
+  filter: drop-shadow(0 4px 10px #00000099);
 }
 
 /* ---- 画質と音質のために ---- */
