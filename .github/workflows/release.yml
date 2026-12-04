@@ -4,6 +4,8 @@
 #
 # 手動で実行した場合は、配布物を作ってワークフローの成果物に置くだけにする
 # （リリースは作らない。配布物の作り方を確かめるため）。
+#
+# このジョブは書き込みの権限を持つため、外部の Action はコミットのハッシュで固定する。
 name: Release
 
 on:
@@ -24,9 +26,11 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ランナーに入っている rustup を直接使う（外部の Action を減らすため）
+      - name: Rust を用意する
+        run: rustup toolchain install stable --profile minimal && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           # 検査（デバッグビルド）とはビルドの中身が違うため、キャッシュを分ける
           shared-key: release
@@ -53,7 +57,7 @@ jobs:
 
       - name: 成果物に置く（手動で実行したとき）
         if: github.event_name == 'workflow_dispatch'
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: audio-swapper-${{ steps.version.outputs.version }}
           path: dist/*

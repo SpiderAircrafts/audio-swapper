@@ -2,6 +2,8 @@
 # デスクトップ版とインストーラーには Windows でしかコンパイルされないコードが多いため、
 # Windows のランナーでワークスペース全体を検査する。
 # 実際の ffmpeg を使う結合テスト（#[ignore]）は、外部ツールの取得が要るため動かさない。
+# 外部の Action はコミットのハッシュで固定する（乗っ取られたときに別のコードが動かないように）。
+# 版の更新は Dependabot（.github/dependabot.yml）がプルリクエストで知らせる。
 name: CI
 
 on:
@@ -24,11 +26,11 @@ jobs:
   check:
     runs-on: windows-latest
     steps:
-      - uses: actions/checkout@v7
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          components: rustfmt, clippy
-      - uses: Swatinem/rust-cache@v2
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      # ランナーに入っている rustup を直接使う（外部の Action を減らすため）
+      - name: Rust を用意する
+        run: rustup toolchain install stable --profile minimal --component rustfmt,clippy && rustup default stable
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
       - name: 整形
         run: cargo fmt --all --check
       - name: lint

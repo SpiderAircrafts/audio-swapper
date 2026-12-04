@@ -1,0 +1,24 @@
+# 依存の更新を毎週確かめ、プルリクエストで知らせる。
+# Actions と Cargo は別のプルリクエストにし、それぞれの中の更新は1つにまとめる
+# （ライブラリごとにプルリクエストが並ばないように）。
+version: 2
+updates:
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ['*']
+    commit-message:
+      prefix: ci
+
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      cargo:
+        patterns: ['*']
+    commit-message:
+      prefix: build
