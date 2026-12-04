@@ -29,7 +29,7 @@ macOS には対応していません（ffmpeg の配布元が macOS 向けを提
 
 ## 使い方（デスクトップ版）
 
-デスクトップ版には、インストーラー版とポータブル版があります。[Releases](https://github.com/SpiderAircrafts/audio-swapper/releases) からダウンロードしてください（`SHA256SUMS.txt` でファイルを検証できます）。
+デスクトップ版には、インストーラー版とポータブル版があります。[配布ページ](https://spideraircrafts.github.io/audio-swapper/)または [Releases](https://github.com/SpiderAircrafts/audio-swapper/releases) からダウンロードしてください（`SHA256SUMS.txt` でファイルを検証できます）。新しいバージョンがあると、入力画面の右上に「更新があります」が表示されます。
 
 | 版 | 配布ファイル | データの置き場所 |
 |---|---|---|
@@ -252,6 +252,11 @@ GitHub Actions で次を行います（どちらも Windows のランナー）�
 
 - **検査**（`.github/workflows/ci.yml`）：main への push とプルリクエストで、`cargo fmt --check`・`cargo clippy`・`cargo test` を行います。実際の ffmpeg を使う結合テストは動かしません。
 - **リリース**（`.github/workflows/release.yml`）：`v` で始まるタグを push すると、配布物とチェックサムを作り、変更履歴のその版の節（`scripts/release-notes.ps1`）を本文にした**下書き**を Releases に作ります。内容を確かめてから、Releases の画面で公開します。手動で実行すると、リリースは作らず配布物をワークフローの成果物に置きます。
+
+- **配布ページ**（`.github/workflows/pages.yml`）：リリースを公開したときと、`site/` を直したときに、`site/` を組み立てて GitHub Pages に公開します（`scripts/build-site.py`）。ダウンロードの URL と版は公開された最新のリリースから埋め、アプリが新しい版を確かめる `latest.json` も置きます。
+- **依存の更新**（`.github/dependabot.yml`）：Actions と Cargo の新しい版を毎週確かめ、それぞれ1つのプルリクエストにまとめて知らせます。外部の Action はコミットのハッシュで固定しています。
+
+配布ページのスクリーンショットは、プレビューを `AUDIO_SWAPPER_PREVIEW_CLEAN=1` で起動して撮ります（警告を出さず、実際の YouTube の動画を使いません）。
 
 リリースの手順：
 
