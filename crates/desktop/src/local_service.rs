@@ -8,7 +8,7 @@ use std::future::Future;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 
-use audio_swapper_core::binary::{Toolset, default_bin_dir};
+use audio_swapper_core::binary::Toolset;
 use audio_swapper_core::install::ReleaseAssets;
 use audio_swapper_core::install::http::HttpRemote;
 use audio_swapper_core::install::update::{Remote, ensure_tools};
@@ -32,7 +32,7 @@ use crate::convert::{
     audio_preview, job_event, offset_estimate, preview_mix, tools_event, tools_report,
     video_preview, waveform,
 };
-use crate::output::{output_dir, thumbnail_dir, timestamped_output};
+use crate::output::{AppDirs, timestamped_output};
 use crate::player::{PREVIEW_RATE, Player, Tracks};
 
 /// core を同一プロセスで呼び出すデスクトップ版の実装。
@@ -40,6 +40,8 @@ pub struct LocalService {
     /// core（外部ツールの起動・HTTP 取得）を動かす tokio のランタイム
     runtime: Runtime,
     tools: Toolset,
+    /// データの置き場所（インストール版・ポータブル版で異なる）
+    dirs: AppDirs,
     /// 入力画面で取得した動画情報（URL と組）。処理の開始時に使い回し、取得し直さない
     last_info: Arc<Mutex<Option<(String, VideoInfo)>>>,
     /// 位置合わせ画面で取得した元動画の音声。自動の位置合わせで使い回す
@@ -76,11 +78,12 @@ struct Reference {
 impl LocalService {
     pub fn new() -> Result<Self, ServiceError> {
         let runtime = Runtime::new().map_err(|e| ServiceError::new(ErrorKind::Runtime, e))?;
-        let bin_dir = default_bin_dir()
+        let dirs = AppDirs::current()
             .ok_or_else(|| ServiceError::new(ErrorKind::UnsupportedPlatform, "no data dir"))?;
         Ok(Self {
             runtime,
-            tools: Toolset::new(bin_dir),
+            tools: Toolset::new(&dirs.bin).with_work_dirs(&dirs.temp, &dirs.cache),
+            dirs,
             last_info: Arc::default(),
             reference: Arc::default(),
             preview: RefCell::default(),
@@ -127,6 +130,7 @@ impl MuxerService for LocalService {
     ) -> impl Future<Output = Result<VideoPreview, ServiceError>> {
         let runner = Runner::new(self.tools.clone());
         let last_info = Arc::clone(&self.last_info);
+        let thumbnails = self.dirs.thumbnails.clone();
         let result = run_in_background(
             self.runtime.handle(),
             move |_: Notifier<()>| async move {
@@ -135,7 +139,7 @@ impl MuxerService for LocalService {
                     .await
                     .map_err(|e| ServiceError::new(ErrorKind::VideoInfo, e))?;
                 let mut preview = video_preview(&info);
-                preview.thumbnail = download_card_thumbnail(&info).await;
+                preview.thumbnail = download_card_thumbnail(&info, &thumbnails).await;
                 *lock(&last_info) = Some((url, info));
                 Ok(preview)
             },
@@ -176,6 +180,7 @@ impl MuxerService for LocalService {
         let runner = Runner::new(self.tools.clone());
         let last_info = Arc::clone(&self.last_info);
         let reference = Arc::clone(&self.reference);
+        let work = self.dirs.temp.clone();
         let result = run_in_background(
             self.runtime.handle(),
             move |_: Notifier<()>| async move {
@@ -189,7 +194,8 @@ impl MuxerService for LocalService {
                     Some(info) => info,
                     None => runner.fetch_info(&url).await.map_err(|e| failed(&e))?,
                 };
-                let dir = tempfile::tempdir().map_err(|e| failed(&e))?;
+                std::fs::create_dir_all(&work).map_err(|e| failed(&e))?;
+                let dir = tempfile::tempdir_in(&work).map_err(|e| failed(&e))?;
                 let Some(path) = download_reference_audio(&runner, &url, &info, dir.path())
                     .await
                     .map_err(|e| failed(&e))?
@@ -359,6 +365,7 @@ impl MuxerService for LocalService {
     ) -> impl Future<Output = Result<JobOutput, ServiceError>> {
         let tools = self.tools.clone();
         let last_info = Arc::clone(&self.last_info);
+        let dirs = self.dirs.clone();
         let started_at = chrono::Local::now().naive_local();
         let result = run_in_background(
             self.runtime.handle(),
@@ -368,9 +375,8 @@ impl MuxerService for LocalService {
                     audio,
                     options,
                 } = request;
-                let temp_dir = std::env::temp_dir();
                 // ffmpeg は出力先のフォルダを作らないため、事前に用意する
-                std::fs::create_dir_all(output_dir(&temp_dir))
+                std::fs::create_dir_all(&dirs.output)
                     .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
                 let mux_options = MuxOptions {
                     upscale: options.upscale,
@@ -395,7 +401,7 @@ impl MuxerService for LocalService {
                     &info,
                     &audio,
                     &mux_options,
-                    |stem, ext| timestamped_output(&temp_dir, stem, ext, started_at),
+                    |stem, ext| timestamped_output(&dirs.output, stem, ext, started_at),
                     &mut |event| {
                         let _ = notify.send(job_event(event, options.normalize));
                     },
@@ -403,7 +409,7 @@ impl MuxerService for LocalService {
                 .await
                 .map_err(|e| ServiceError::new(ErrorKind::Job, e))?;
                 // サムネイルは表示のためだけのものなので、作れなくても処理は成功とする
-                let thumbnail = make_thumbnail(&runner, &path, &temp_dir).await;
+                let thumbnail = make_thumbnail(&runner, &path, &dirs.thumbnails).await;
                 let glow = match &thumbnail {
                     Some(thumbnail) => make_glow(&runner, thumbnail).await,
                     None => None,
@@ -422,10 +428,9 @@ impl MuxerService for LocalService {
 
 /// 入力画面のカードに出すサムネイルをダウンロードする。表示のためだけなので、失敗しても `None`。
 /// 同じ動画のものが残っていれば使い回す
-async fn download_card_thumbnail(info: &VideoInfo) -> Option<PathBuf> {
+async fn download_card_thumbnail(info: &VideoInfo, dir: &Path) -> Option<PathBuf> {
     let url = select_thumbnail(info)?;
-    let dir = thumbnail_dir(&std::env::temp_dir());
-    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::create_dir_all(dir).ok()?;
     // 拡張子は URL の末尾（問い合わせ部分を除く）から取る
     let extension = url
         .split(['?', '#'])
@@ -452,11 +457,10 @@ async fn download_card_thumbnail(info: &VideoInfo) -> Option<PathBuf> {
     Some(dest)
 }
 
-/// 完成した動画の中ほどの1コマをサムネイルとして書き出す。失敗したら `None`
-async fn make_thumbnail(runner: &Runner, video: &Path, temp_dir: &Path) -> Option<PathBuf> {
+/// 完成した動画の中ほどの1コマをサムネイルとして `dir` に書き出す。失敗したら `None`
+async fn make_thumbnail(runner: &Runner, video: &Path, dir: &Path) -> Option<PathBuf> {
     let duration = runner.probe_video(video).await.ok()?.duration_secs;
-    let dir = thumbnail_dir(temp_dir);
-    std::fs::create_dir_all(&dir).ok()?;
+    std::fs::create_dir_all(dir).ok()?;
     let dest = dir.join(video.with_extension("png").file_name()?);
     runner
         .extract_thumbnail(video, duration / 2.0, &dest)

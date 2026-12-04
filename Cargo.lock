@@ -397,6 +397,7 @@ dependencies = [
  "audio-swapper-service",
  "audio-swapper-ui",
  "chrono",
+ "dirs",
  "embed-resource",
  "resvg",
  "rfd",

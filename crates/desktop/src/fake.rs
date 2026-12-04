@@ -16,7 +16,7 @@ use tokio::runtime::Runtime;
 use tokio::time::sleep;
 
 use crate::background::{Notifier, run_in_background};
-use crate::output::output_dir;
+use crate::output::AppDirs;
 
 pub struct FakeService {
     runtime: Runtime,
@@ -26,10 +26,16 @@ pub struct FakeService {
     preview_started: RefCell<Option<(Instant, f64)>>,
 }
 
+/// 偽の置き場所（見た目の確認用なので、すべて一時フォルダに置く）
+fn fake_dirs() -> AppDirs {
+    let temp = std::env::temp_dir();
+    AppDirs::installed(&temp, &temp, &temp)
+}
+
 /// 偽のシアターブラーの画像（偽のサムネイルと同じ色をぼかしたもの）。書き出せなければ `None`。
 /// 本物と同じく、中央の 192 x 108 の周りに 96 の余白を持つ
 fn fake_glow() -> Option<PathBuf> {
-    let dir = crate::output::thumbnail_dir(&std::env::temp_dir());
+    let dir = fake_dirs().thumbnails;
     std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join("preview-glow.svg");
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="384" height="300" viewBox="0 0 384 300">
@@ -48,7 +54,7 @@ const FAKE_VIDEO_SECS: f64 = 38.0;
 
 /// 偽のサムネイル（夜の街を思わせるグラデーションの 16:9 画像）。書き出せなければ `None`
 fn fake_thumbnail() -> Option<PathBuf> {
-    let dir = crate::output::thumbnail_dir(&std::env::temp_dir());
+    let dir = fake_dirs().thumbnails;
     std::fs::create_dir_all(&dir).ok()?;
     let path = dir.join("preview-thumbnail.svg");
     let svg = r##"<svg xmlns="http://www.w3.org/2000/svg" width="320" height="180" viewBox="0 0 320 180">
@@ -343,7 +349,7 @@ impl MuxerService for FakeService {
                     sleep(Duration::from_millis(100)).await;
                 }
                 // ドラッグの確認用に、空のダミーファイルを成果物として置く
-                let dir = output_dir(&std::env::temp_dir());
+                let dir = fake_dirs().output;
                 std::fs::create_dir_all(&dir)
                     .map_err(|e| ServiceError::new(ErrorKind::OutputDir, e))?;
                 let path = dir.join("プレビュー_ダミー.mkv");

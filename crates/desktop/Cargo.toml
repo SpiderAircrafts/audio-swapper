@@ -16,6 +16,10 @@ path = "src/main.rs"
 name = "audio-swapper-preview"
 path = "src/bin/preview.rs"
 
+[features]
+# ポータブル版：データ（外部ツール・成果物・キャッシュ）をすべて実行ファイルの横に置く
+portable = []
+
 [dependencies]
 audio-swapper-core.workspace = true
 audio-swapper-service.workspace = true
@@ -25,6 +29,7 @@ arboard.workspace = true
 rfd.workspace = true
 rodio.workspace = true
 chrono.workspace = true
+dirs.workspace = true
 tempfile.workspace = true
 tokio = { workspace = true, features = ["rt-multi-thread", "sync", "time"] }
 
