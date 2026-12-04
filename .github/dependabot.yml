@@ -17,6 +17,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    ignore:
+      # Slint が使う版にそろえる（別の版を取得・ビルドしないように）。Slint を上げるときに一緒に上げる
+      - dependency-name: resvg
     groups:
       cargo:
         patterns: ['*']
