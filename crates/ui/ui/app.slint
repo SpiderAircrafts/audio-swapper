@@ -1,3 +1,4 @@
+import { Palette } from "std-widgets.slint";
 import { Theme } from "theme.slint";
 import { WindowButton, NextArrow, Toast } from "widgets.slint";
 import { PreparingScreen, InputScreen, CreatingScreen, DoneScreen } from "screens.slint";
@@ -111,6 +112,12 @@ export component AppWindow inherits Window {
     callback start-move();
     callback start-resize(int);
     callback show-system-menu(length, length);
+
+    // Slint 標準の配色（「このアプリについて」の Slint のロゴが使う）も、アプリの配色にそろえる。
+    // 標準の配色は winit の知らせに従うが、知らせを取りこぼして遅れることがあるため
+    property <bool> theme-dark: Theme.dark;
+    init => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
+    changed theme-dark => { Palette.color-scheme = Theme.dark ? ColorScheme.dark : ColorScheme.light; }
 
     // カードの移動中は矢印をフェードアウトする
     property <bool> moving;

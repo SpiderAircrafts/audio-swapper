@@ -1,37 +1,43 @@
 // 色・フォント・大きさの定義はここに集約する（各画面に直接書かない）
 
+// ライトの色は VS Code の Minimal Mist Light（mubaidr/vscode-minimal-mist、Apache-2.0）を元にする。
+// ダークで黄色（音源）だったところはライトでは緑にし、完了の通知は黄色にする
 export global Theme {
+    // システムのライト・ダーク（Rust 側が「アプリのモード」を読んで入れる。既定はダーク）
+    in property <bool> dark: true;
+
     // 背景と面
-    out property <color> window-bg: #0e0e13;
-    out property <color> surface: #16161d;
-    out property <color> surface-raised: #1d1d26;
-    out property <color> border: #2a2a33;
-    out property <color> divider: #23232b;
+    out property <color> window-bg: dark ? #0e0e13 : #f6f5f0;
+    out property <color> surface: dark ? #16161d : #ffffff;
+    out property <color> surface-raised: dark ? #1d1d26 : #fbfbf8;
+    out property <color> border: dark ? #2a2a33 : #dcdbd3;
+    out property <color> divider: dark ? #23232b : #ecebe5;
 
     // 文字
-    out property <color> text: #f2f2f5;
-    out property <color> text-dim: #8a8a96;
-    out property <color> text-faint: #5c5c68;
+    out property <color> text: dark ? #f2f2f5 : #3b3b3b;
+    out property <color> text-dim: dark ? #8a8a96 : #6e7681;
+    out property <color> text-faint: dark ? #5c5c68 : #8b949e;
 
     // 種類ごとの色（URL・映像 / 音源）
-    out property <color> accent-url: #29b6f6;
-    out property <color> accent-url-bg: #0e2a3a;
-    out property <color> accent-audio: #f5b100;
-    out property <color> accent-audio-bg: #2a2110;
-    out property <color> wave-video: #c8cbd3;
-    out property <color> success: #5ad18a;
-    out property <color> success-bg: #133224;
-    out property <color> success-bg-elapsed: #1d4a35;
-    out property <color> error: #e5484d;
-    out property <color> error-bg: #3b1214;
-    out property <color> error-bg-elapsed: #5a1d20;
-    out property <color> warning: #f0b429;
-    out property <color> warning-bg: #3a2c0a;
-    out property <color> warning-bg-elapsed: #5a4410;
+    out property <color> accent-url: dark ? #29b6f6 : #005fb8;
+    out property <color> accent-url-bg: dark ? #0e2a3a : #e8f0f9;
+    out property <color> accent-audio: dark ? #f5b100 : #098658;
+    out property <color> accent-audio-bg: dark ? #2a2110 : #e4f2eb;
+    out property <color> wave-video: dark ? #c8cbd3 : #8b8f98;
+    out property <color> success: dark ? #5ad18a : #bb8009;
+    out property <color> success-bg: dark ? #133224 : #f8eed4;
+    out property <color> success-bg-elapsed: dark ? #1d4a35 : #efdcaa;
+    out property <color> error: dark ? #e5484d : #d1242f;
+    out property <color> error-bg: dark ? #3b1214 : #fde8e7;
+    out property <color> error-bg-elapsed: dark ? #5a1d20 : #f9cdca;
+    out property <color> warning: dark ? #f0b429 : #bc4c00;
+    out property <color> warning-bg: dark ? #3a2c0a : #fff0e3;
+    out property <color> warning-bg-elapsed: dark ? #5a4410 : #fbd9bd;
 
     // 完了画面のシアターブラーに重ねるノイズ（images/noise.png は背景色 ±14 の明るさ）の濃さ。
     // 明るさが ±1〜2 段階揺れる程度にする。背景色を変えたらノイズの画像も作り直す:
     // ffmpeg -f lavfi -i "color=c=0x0e0e13:s=128x128,format=yuv444p" -vf "noise=c0s=24:c0f=u,format=rgb24" -frames:v 1 noise.png
+    // ライト用（noise-light.png）は背景色 0xf6f5f0 で同じように作る
     out property <float> glow-dither-opacity: 0.1;
 
     // 完了画面で、動画にマウスを乗せている間の大きさ（少し縮めて押せることを示す）
@@ -39,46 +45,52 @@ export global Theme {
 
     // 位置合わせ画面
     // 動画の長さからはみ出す部分（結合時に切り捨てる）を薄くする覆い
-    out property <color> align-outside: #0e0e13b3;
+    out property <color> align-outside: dark ? #0e0e13b3 : #f6f5f0b3;
     // 目印のハンドルより左側を半透明にする覆い
-    out property <color> align-before-handle: #0e0e1399;
-    out property <color> align-handle: #f2f2f5;
-    out property <color> align-handle-grip: #0e0e1399;
+    out property <color> align-before-handle: dark ? #0e0e1399 : #f6f5f099;
+    out property <color> align-handle: dark ? #f2f2f5 : #3b3b3b;
+    out property <color> align-handle-grip: dark ? #0e0e1399 : #f6f5f099;
     // 試聴中の再生位置の線
-    out property <color> align-playhead: #29b6f6;
+    out property <color> align-playhead: dark ? #29b6f6 : #005fb8;
     // 混ぜ具合のゲージ。元動画（URL・映像と同じ青）・音源（音源と同じ黄）・重なる部分（白）
-    out property <color> mix-reference: #29b6f6;
-    out property <color> mix-audio: #f5b100;
-    out property <color> mix-both: #f2f2f5;
-    out property <color> mix-knob: #0e0e13;
+    out property <color> mix-reference: dark ? #29b6f6 : #005fb8;
+    out property <color> mix-audio: dark ? #f5b100 : #098658;
+    out property <color> mix-both: dark ? #f2f2f5 : #3b3b3b;
+    out property <color> mix-knob: dark ? #0e0e13 : #f6f5f0;
 
     // ダイアログ（このアプリについて・キャッシュの削除）。後ろの画面を暗くする覆いと、本体の面
-    out property <color> dialog-backdrop: #000000a6;
-    out property <color> dialog-bg: #1d1d26;
+    out property <color> dialog-backdrop: dark ? #000000a6 : #0000004d;
+    out property <color> dialog-bg: dark ? #1d1d26 : #ffffff;
     out property <length> dialog-radius: 12px;
     out property <length> dialog-title-size: 24px;
 
     // 入力画面の上部の小さなリンク（キャッシュの削除・このアプリについて）
     out property <length> link-size: 12px;
 
+    // 進捗の画面の状況表示（背景の上に重ねる丸い札）と、作成中のキャンセル
+    out property <color> status-pill-bg: dark ? #00000066 : #ffffffb3;
+    out property <color> status-pill-border: dark ? #ffffff22 : #0000001a;
+    out property <color> cancel-bg: dark ? #00000099 : #ffffffcc;
+    out property <color> cancel-border: dark ? #ffffff33 : #00000026;
+
     // ボタン・トグルスイッチの角丸（すべての操作部品でそろえる）
     out property <length> control-radius: 6px;
 
     // 操作部品
-    out property <color> control-hover: #ffffff1f;
-    out property <color> control-pressed: #ffffff33;
-    out property <color> close-hover: #e81123;
-    out property <color> toggle-on: #1f6fd6;
-    out property <color> toggle-off: #3a3a45;
-    out property <color> toggle-knob: #ffffff;
+    out property <color> control-hover: dark ? #ffffff1f : #0000000f;
+    out property <color> control-pressed: dark ? #ffffff33 : #0000001f;
+    out property <color> close-hover: dark ? #e81123 : #e81123;
+    out property <color> toggle-on: dark ? #1f6fd6 : #005fb8;
+    out property <color> toggle-off: dark ? #3a3a45 : #c9c8c0;
+    out property <color> toggle-knob: dark ? #ffffff : #ffffff;
 
     // 進捗の画面（準備中・作成中）
-    out property <color> progress-from: #1b2a5a;
-    out property <color> progress-via: #0d4a6e;
-    out property <color> progress-to: #6b4a1c;
-    out property <color> progress-edge: #8fd3ff;
-    out property <color> progress-rest: #111117;
-    out property <color> stripe: #ffffff10;
+    out property <color> progress-from: dark ? #1b2a5a : #d6e4f5;
+    out property <color> progress-via: dark ? #0d4a6e : #d3ebe9;
+    out property <color> progress-to: dark ? #6b4a1c : #d9efe2;
+    out property <color> progress-edge: dark ? #8fd3ff : #005fb8;
+    out property <color> progress-rest: dark ? #111117 : #ecebe5;
+    out property <color> stripe: dark ? #ffffff10 : #00000008;
 
     // 画面タイトル: 游ゴシック Light
     out property <string> title-font: "Yu Gothic";

@@ -27,7 +27,7 @@ component Lane inherits Rectangle {
             x: 0;
             width: root.width;
             height: root.height;
-            source: @image-url("images/stripe.svg");
+            source: Theme.dark ? @image-url("images/stripe.svg") : @image-url("images/stripe-light.svg");
             horizontal-tiling: repeat;
             vertical-tiling: repeat;
         }

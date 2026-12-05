@@ -63,9 +63,9 @@ component ProgressScreen inherits ScreenCard {
                 width: status-text.preferred-width + 32px;
                 height: 34px;
                 border-radius: 17px;
-                background: #00000066;
+                background: Theme.status-pill-bg;
                 border-width: 1px;
-                border-color: #ffffff22;
+                border-color: Theme.status-pill-border;
                 status-text := Text {
                     text: root.status;
                     color: Theme.text;
@@ -448,9 +448,9 @@ export component CreatingScreen inherits ProgressScreen {
         width: cancel-row.preferred-width + 28px;
         height: 32px;
         border-radius: Theme.control-radius;
-        background: cancel-touch.has-hover ? Theme.close-hover : #00000099;
+        background: cancel-touch.has-hover ? Theme.close-hover : Theme.cancel-bg;
         border-width: 1px;
-        border-color: #ffffff33;
+        border-color: Theme.cancel-border;
         opacity: hover.has-hover || cancel-touch.has-hover ? 1 : 0;
         animate opacity { duration: 150ms; }
         cancel-row := HorizontalLayout {
@@ -529,7 +529,7 @@ export component DoneScreen inherits ScreenCard {
                     Image {
                         width: parent.width;
                         height: parent.height;
-                        source: @image-url("images/noise.png");
+                        source: Theme.dark ? @image-url("images/noise.png") : @image-url("images/noise-light.png");
                         horizontal-tiling: repeat;
                         vertical-tiling: repeat;
                         opacity: Theme.glow-dither-opacity;
