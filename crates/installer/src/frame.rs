@@ -70,6 +70,32 @@ pub fn open_url(url: &str) {
     }
 }
 
+/// システムのライト・ダークに配色を合わせ、変わったら切り替える
+pub fn follow_system_theme<C: ComponentHandle + 'static>(component: &C)
+where
+    for<'a> crate::Theme<'a>: slint::Global<'a, C>,
+{
+    use audio_swapper_system_theme::{Scheme, current, watch};
+    fn apply<C: ComponentHandle>(component: &C, scheme: Scheme)
+    where
+        for<'a> crate::Theme<'a>: slint::Global<'a, C>,
+    {
+        component
+            .global::<crate::Theme>()
+            .set_dark(scheme == Scheme::Dark);
+    }
+    apply(component, current());
+    let weak = component.as_weak();
+    watch(move |scheme| {
+        let weak = weak.clone();
+        let _ = slint::invoke_from_event_loop(move || {
+            if let Some(component) = weak.upgrade() {
+                apply(&component, scheme);
+            }
+        });
+    });
+}
+
 /// 文言を日本語にする（当面は日本語のみ）
 pub fn select_language() -> Result<(), slint::PlatformError> {
     slint::select_bundled_translation("ja")

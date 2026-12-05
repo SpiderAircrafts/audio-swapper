@@ -18,6 +18,7 @@ const LICENSE_URL: &str = "https://github.com/SpiderAircrafts/audio-swapper/blob
 /// 画面を出す（閉じるまで戻らない）。`has_payload` は本体を埋め込んでいるか
 pub fn run(version: &str, has_payload: bool) -> Result<(), slint::PlatformError> {
     let window = SetupWindow::new()?;
+    frame::follow_system_theme(&window);
     // 翻訳は画面を作った後でないと選べない
     frame::select_language()?;
     let program_files =

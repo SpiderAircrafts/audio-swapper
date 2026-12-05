@@ -18,6 +18,7 @@ path = "src/bin/uninstall.rs"
 [dependencies]
 zstd = "0.14"
 slint = { workspace = true, features = ["unstable-winit-031"] }
+audio-swapper-system-theme = { path = "../system-theme" }
 serde.workspace = true
 serde_json.workspace = true
 

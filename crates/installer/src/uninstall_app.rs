@@ -47,6 +47,7 @@ fn install_dir() -> std::io::Result<PathBuf> {
 pub fn run() -> Result<(), slint::PlatformError> {
     let other = |e: std::io::Error| slint::PlatformError::Other(e.to_string());
     let window = UninstallWindow::new()?;
+    frame::follow_system_theme(&window);
     // 翻訳は画面を作った後でないと選べない
     frame::select_language()?;
     let dir = install_dir().map_err(other)?;
