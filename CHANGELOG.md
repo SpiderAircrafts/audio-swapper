@@ -4,10 +4,15 @@
 
 ## [未リリース]
 
+## [1.0.0] - 2026-12-05
+
+初めて一般に公開する版です。配布ページと GitHub Releases から、インストーラー版とポータブル版をダウンロードできます。
+
 ### 追加
 
+- デスクトップ版・インストーラー・アンインストーラーにライトの配色を加え、Windows の「アプリのモード」（ライト・ダーク）に合わせて自動で切り替えるようにしました。起動中に切り替えても、すぐについてきます。
 - デスクトップ版の起動時にアプリの新しいバージョンを確かめ、あれば入力画面の右上に「更新があります」を表示するようにしました。押すと配布ページが開きます。
-- 配布ページ（https://spideraircrafts.github.io/audio-swapper/）を用意しました。
+- 配布ページ（https://spideraircrafts.github.io/audio-swapper/）を用意しました。ブラウザのライト・ダークに合わせて表示が切り替わります。
 
 ## [0.5.0] - 2026-12-05
 
@@ -93,7 +98,8 @@
   - 1080p 以下の映像を 1440p へアップスケールできます（DNxHR / `.mov`、任意）。
   - 外部ツール（yt-dlp / ffmpeg / deno）を自動で取得・更新し、SHA-256 で検証します。
 
-[未リリース]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.5.0...HEAD
+[未リリース]: https://github.com/SpiderAircrafts/audio-swapper/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.5.0...v1.0.0
 [0.5.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/SpiderAircrafts/audio-swapper/compare/v0.2.0...v0.3.0

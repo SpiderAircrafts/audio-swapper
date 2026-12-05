@@ -3,7 +3,7 @@ resolver = "3"
 members = ["crates/core", "crates/service", "crates/ui", "crates/desktop", "crates/cli", "crates/installer", "crates/system-theme"]
 
 [workspace.package]
-version = "0.5.0"
+version = "1.0.0"
 edition = "2024"
 license = "MIT"
 repository = "https://github.com/SpiderAircrafts/audio-swapper"
