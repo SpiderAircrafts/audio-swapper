@@ -1,0 +1,54 @@
+<!doctype html>
+<!--
+  配布ページの OGP 画像（site/images/ogp.png、1200x630）の元。作り直すとき:
+  msedge --headless=new --hide-scrollbars --window-size=1200,630 --screenshot=site/images/ogp.png scripts/ogp/ogp.html
+-->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<style>
+  html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+  body {
+    background: #1a1a21;
+    color: #f2f2f5;
+    font-family: "Yu Gothic UI", "Yu Gothic", sans-serif;
+    position: relative;
+  }
+  .text { position: absolute; left: 72px; top: 0; bottom: 0; width: 470px; display: flex; flex-direction: column; justify-content: center; }
+  .icon { width: 88px; height: 88px; margin-bottom: 28px; }
+  h1 {
+    font-family: "Yu Gothic", sans-serif;
+    font-weight: 300;
+    font-size: 76px;
+    line-height: 1.05;
+    letter-spacing: -0.01em;
+    margin: 0 0 28px;
+  }
+  p { margin: 0; font-size: 28px; line-height: 1.5; }
+  .sub { margin-top: 14px; font-size: 20px; color: #a8a8b4; }
+  /* 元の動画の音声（青）と音源（黄）の2本の線 */
+  .tracks { margin-top: 36px; display: grid; gap: 8px; width: 300px; }
+  .tracks i { display: block; height: 6px; border-radius: 3px; }
+  .tracks i:first-child { background: #29b6f6; }
+  .tracks i:last-child { background: #f5b100; width: 86%; margin-left: 14%; }
+  .shot {
+    position: absolute;
+    left: 590px;
+    top: 92px;
+    width: 700px;
+    border-radius: 12px;
+    box-shadow: 0 0 0 1px #ffffff14, 0 40px 80px -20px #000000f0, 0 16px 32px -12px #000000b3;
+  }
+</style>
+</head>
+<body>
+  <div class="text">
+    <img class="icon" src="../../site/images/icon.svg" alt="">
+    <h1>Audio Swapper</h1>
+    <p>YouTubeの動画の音声を、<br>手元の音源に差し替える。</p>
+    <p class="sub">画質はそのまま。Windows用・無料</p>
+    <div class="tracks"><i></i><i></i></div>
+  </div>
+  <img class="shot" src="../../site/images/align.webp" alt="">
+</body>
+</html>
