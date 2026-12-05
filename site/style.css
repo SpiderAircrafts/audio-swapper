@@ -1,18 +1,81 @@
-/* 色と大きさはアプリ（crates/ui/ui/theme.slint）にそろえる */
+/* 色はアプリ（crates/ui/ui/theme.slint）にそろえ、ブラウザのライト・ダークに合わせる。
+   背景はアプリの背景より少し明るく（ライトでは少し沈めて）、スクリーンショットとの境目を見せる */
 :root {
-  --bg: #0e0e13;
-  --surface: #16161d;
-  --raised: #1d1d26;
-  --border: #2a2a33;
+  color-scheme: dark;
+  --bg: #1a1a21;
+  --surface: #22222b;
+  --raised: #2a2a34;
+  --border: #34343f;
   --text: #f2f2f5;
-  --dim: #a0a0ac;
-  --faint: #6c6c78;
+  --dim: #a8a8b4;
+  --faint: #7a7a86;
   --video: #29b6f6;   /* 元の動画の音声（アプリの青） */
   --audio: #f5b100;   /* 差し替える音源（アプリの黄） */
+  --link-hover: #7fd3fa;
+  --hover: #ffffff14;
+  --button-bg: #f2f2f5;
+  --button-fg: #0e0e13;
+  --button-hover: #ffffff;
+  --emphasis-border: #ffffff38;
+  --shot-ring: #ffffff12;
+  --shot-shadow: #000000e6;
   --radius: 12px;
   --font: "Yu Gothic UI", "Yu Gothic", YuGothic, "Hiragino Sans", "Hiragino Kaku Gothic ProN", "Noto Sans JP", "Meiryo", sans-serif;
   --title: "Yu Gothic", YuGothic, "Hiragino Sans", "Noto Sans JP", sans-serif;
   --width: 1080px;
+}
+
+/* ライト（Minimal Mist Light を元にしたアプリのライトの配色。音源の色は緑） */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #e9e8e1;
+  --surface: #f6f5f0;
+  --raised: #ffffff;
+  --border: #d6d5cc;
+  --text: #3b3b3b;
+  --dim: #5c636c;
+  --faint: #7a8089;
+  --video: #005fb8;
+  --audio: #098658;
+  --link-hover: #0258a8;
+  --hover: #0000000d;
+  --button-bg: #005fb8;
+  --button-fg: #ffffff;
+  --button-hover: #0258a8;
+  --emphasis-border: #005fb866;
+  --shot-ring: #0000001a;
+  --shot-shadow: #0000004d;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    color-scheme: light;
+    --bg: #e9e8e1;
+    --surface: #f6f5f0;
+    --raised: #ffffff;
+    --border: #d6d5cc;
+    --text: #3b3b3b;
+    --dim: #5c636c;
+    --faint: #7a8089;
+    --video: #005fb8;
+    --audio: #098658;
+    --link-hover: #0258a8;
+    --hover: #0000000d;
+    --button-bg: #005fb8;
+    --button-fg: #ffffff;
+    --button-hover: #0258a8;
+    --emphasis-border: #005fb866;
+    --shot-ring: #0000001a;
+    --shot-shadow: #0000004d;
+  }
+}
+
+/* スクリーンショットは配色に合うほうを出す */
+.for-light { display: none !important; }
+:root[data-theme="light"] .for-dark { display: none !important; }
+:root[data-theme="light"] .for-light { display: block !important; }
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) .for-dark { display: none !important; }
+  :root:not([data-theme="dark"]) .for-light { display: block !important; }
 }
 
 * { box-sizing: border-box; }
@@ -31,7 +94,7 @@ body {
 img { max-width: 100%; height: auto; display: block; }
 
 a { color: var(--video); text-underline-offset: 3px; }
-a:hover { color: #7fd3fa; }
+a:hover { color: var(--link-hover); }
 
 :focus-visible {
   outline: 2px solid var(--video);
@@ -65,7 +128,7 @@ a:hover { color: #7fd3fa; }
   border-radius: 8px;
   color: var(--dim);
 }
-.social a:hover { color: var(--text); background: #ffffff14; }
+.social a:hover { color: var(--text); background: var(--hover); }
 
 main > section {
   max-width: var(--width);
@@ -119,10 +182,10 @@ h2 {
   font-weight: 700;
   text-decoration: none;
 }
-.button.primary { background: var(--text); color: var(--bg); }
-.button.primary:hover { background: #ffffff; color: var(--bg); }
+.button.primary { background: var(--button-bg); color: var(--button-fg); }
+.button.primary:hover { background: var(--button-hover); color: var(--button-fg); }
 .button.quiet { color: var(--text); border: 1px solid var(--border); }
-.button.quiet:hover { color: var(--text); background: #ffffff10; }
+.button.quiet:hover { color: var(--text); background: var(--hover); }
 
 .meta { color: var(--faint); font-size: 14px; margin: 16px 0 0; }
 .meta a { color: var(--dim); }
@@ -164,8 +227,8 @@ h2 {
 .shot img {
   border-radius: 10px;
   box-shadow:
-    0 0 0 1px #ffffff12,
-    0 30px 60px -20px #000000e6,
+    0 0 0 1px var(--shot-ring),
+    0 30px 60px -20px var(--shot-shadow),
     0 12px 24px -12px #000000b3;
 }
 .hero-shot { max-width: 880px; margin: 0 auto; }
@@ -210,7 +273,7 @@ h2 {
   top: 0;
   width: 66%;
   border-radius: 10px;
-  box-shadow: 0 0 0 1px #ffffff12, 0 24px 48px -16px #000000e6;
+  box-shadow: 0 0 0 1px var(--shot-ring), 0 24px 48px -16px var(--shot-shadow);
 }
 .drag-browser {
   position: absolute;
@@ -221,7 +284,7 @@ h2 {
   border-radius: 10px;
   background: #f4f4f6;
   color: #3a3a44;
-  box-shadow: 0 0 0 1px #00000014, 0 24px 48px -16px #000000e6;
+  box-shadow: 0 0 0 1px #00000014, 0 24px 48px -16px var(--shot-shadow);
   overflow: hidden;
   display: flex;
   flex-direction: column;
@@ -250,22 +313,25 @@ h2 {
   text-align: center;
   padding: 8px;
 }
-/* ドラッグ中のサムネイル。位置は main.js が矢印の途中に合わせる */
+/* ドラッグ中の動画のサムネイル。位置は main.js が矢印の途中に合わせ、矢印より手前に描く。
+   完成画面のスクリーンショット（1000x700）から、動画の部分（180〜820 x 107〜466、16:9）だけを見せる */
 .drag-ghost {
   position: absolute;
   left: 52%;
   top: 30%;
-  width: 22%;
+  width: 24%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
   transform: translate(-50%, -50%) rotate(-4deg);
-  z-index: 2;
+  z-index: 4;
+  box-shadow: 0 16px 32px -8px #000000cc, 0 0 0 2px var(--video);
 }
 .drag-ghost img {
-  border-radius: 6px;
-  aspect-ratio: 16 / 9;
-  object-fit: cover;
-  object-position: 50% 40%;
-  opacity: 0.92;
-  box-shadow: 0 16px 32px -8px #000000cc, 0 0 0 2px var(--audio);
+  width: 156.25%;          /* 1000 / 640 */
+  max-width: none;
+  margin-left: -28.125%;   /* 180 / 640 */
+  margin-top: -16.72%;     /* 107 / 640（余白の割合は幅が基準） */
 }
 /* 動画の中央からドロップ欄の中央へ向かう、だんだん太くなる矢印（形は main.js が描く） */
 .drag-arrow {
@@ -340,7 +406,7 @@ h2 {
   flex-direction: column;
   gap: 12px;
 }
-.option:first-child { border-color: #ffffff38; }
+.option:first-child { border-color: var(--emphasis-border); }
 .option h3 { margin: 0; font-size: 20px; }
 .option p { margin: 0 0 8px; color: var(--dim); flex: 1; }
 
@@ -371,3 +437,4 @@ h2 {
 @media (prefers-reduced-motion: reduce) {
   .track.audio .wave { transition: none; transform: none; }
 }
+

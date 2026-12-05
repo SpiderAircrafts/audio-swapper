@@ -25,7 +25,9 @@
   // 手順3の矢印：完成画面の動画の中央から、ドロップ欄の中央へ。始まりは細く、先へ向かって太くなる
   const drag = document.querySelector(".drag");
   const drawArrow = () => {
-    const app = drag.querySelector(".drag-app");
+    // ダーク用とライト用のうち、表示しているほうを測る
+    const app = [...drag.querySelectorAll(".drag-app")].find((el) => el.offsetParent !== null);
+    if (!app) return;
     const zone = drag.querySelector(".dropzone");
     const ghost = drag.querySelector(".drag-ghost");
     const path = drag.querySelector(".drag-arrow path");
@@ -78,13 +80,15 @@
     ];
     path.setAttribute("d", `M${left.join(" L")} L${headPoints.join(" L")} L${right.join(" L")} Z`);
     // ドラッグ中のサムネイルは、矢印の途中に乗せる
-    const mid = at(0.3);
+    const mid = at(0.45);
     ghost.style.left = `${mid.x}px`;
     ghost.style.top = `${mid.y}px`;
   };
   if (drag) {
     drawArrow();
     window.addEventListener("resize", drawArrow);
+    // 配色が変わるとスクリーンショットが入れ替わるため、描き直す
+    matchMedia("(prefers-color-scheme: light)").addEventListener("change", drawArrow);
     for (const img of drag.querySelectorAll("img")) img.addEventListener("load", drawArrow);
   }
 
