@@ -556,8 +556,8 @@ export component DoneScreen inherits ScreenCard {
                         width: 64px;
                         height: 64px;
                         border-radius: 32px;
-                        background: drag.dragging ? transparent : #00000099;
-                        LineIcon { kind: 5; stroke: Theme.text; fill: Theme.text; width: 22px; height: 22px; }
+                        background: drag.dragging ? transparent : Theme.video-overlay;
+                        LineIcon { kind: 5; stroke: Theme.video-overlay-icon; fill: Theme.video-overlay-icon; width: 22px; height: 22px; }
                     }
                 }
                 // マウスを乗せたことの検知とドラッグは、縮める見た目とは分け、元の大きさのまま受け付ける

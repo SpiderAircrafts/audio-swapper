@@ -67,6 +67,10 @@ export global Theme {
     // 入力画面の上部の小さなリンク（キャッシュの削除・このアプリについて）
     out property <length> link-size: 12px;
 
+    // 完了画面の動画に重ねる再生ボタン。動画の上に出すため、ライト・ダークで変えない
+    out property <color> video-overlay: #00000099;
+    out property <color> video-overlay-icon: #ffffff;
+
     // 進捗の画面の状況表示（背景の上に重ねる丸い札）と、作成中のキャンセル
     out property <color> status-pill-bg: dark ? #00000066 : #ffffffb3;
     out property <color> status-pill-border: dark ? #ffffff22 : #0000001a;
