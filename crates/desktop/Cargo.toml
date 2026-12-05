@@ -24,6 +24,7 @@ portable = []
 audio-swapper-core.workspace = true
 audio-swapper-service.workspace = true
 audio-swapper-ui.workspace = true
+audio-swapper-system-theme = { path = "../system-theme" }
 slint = { workspace = true, features = ["unstable-winit-031"] }
 arboard.workspace = true
 rfd.workspace = true

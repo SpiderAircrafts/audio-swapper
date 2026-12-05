@@ -395,6 +395,7 @@ dependencies = [
  "arboard",
  "audio-swapper-core",
  "audio-swapper-service",
+ "audio-swapper-system-theme",
  "audio-swapper-ui",
  "chrono",
  "dirs",
@@ -411,6 +412,7 @@ dependencies = [
 name = "audio-swapper-installer"
 version = "0.5.0"
 dependencies = [
+ "audio-swapper-system-theme",
  "embed-resource",
  "resvg",
  "self-replace",
